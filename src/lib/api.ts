@@ -1,4 +1,4 @@
-import { Product } from "./types";
+import { CustodyEvent, Product } from "./types";
 export type User = { id: string; username: string; role: string };
 
 const BASE = process.env.NEXT_PUBLIC_API_URL!;
@@ -65,4 +65,11 @@ export const api = {
     if (!res.ok) throw new Error("Failed to fetch QR");
     return URL.createObjectURL(await res.blob());
   },
+    transfer: (b: { product_id: string; action: string; to_party_id: string; location?: string; notes?: string }) =>
+    request("/custody/transfer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(b),
+    }),
+  history: (id: string) => request<CustodyEvent[]>(`/custody/${id}/history`),
 };

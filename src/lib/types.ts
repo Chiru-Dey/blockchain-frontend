@@ -13,3 +13,14 @@ export interface Product {
   tx_status: TxStatus;
   created_at: string;
 }
+
+export interface CustodyEvent {
+  id: string;
+  product_id: string;
+  action: string;
+  actor_role: string;
+  location: string | null;
+  notes: string | null;
+  tx_status: string;
+  created_at: string;
+}
