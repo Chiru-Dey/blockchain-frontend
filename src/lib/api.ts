@@ -1,3 +1,4 @@
+import { Product } from "./types";
 export type User = { id: string; username: string; role: string };
 
 const BASE = process.env.NEXT_PUBLIC_API_URL!;
@@ -47,4 +48,21 @@ export const api = {
   ),
   me: () => request<User>("/auth/me"),
   lookup: (u: string) => request<{ id: string; username: string; role: string }>(`/users/lookup?username=${encodeURIComponent(u)}`),
+    listProducts: () => request<Product[]>("/products"),
+  createProduct: (b: { name: string; brand: string; attributes: Record<string, string> }) =>
+    request<Product>("/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(b),
+    }),
+  getProduct: (id: string) => request<Product>(`/products/${id}`),
+  
+  // QR returns a blob (image), not JSON
+  getQrBlob: async (id: string): Promise<string> => {
+    const res = await fetch(`${BASE}/products/${id}/qr`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+    });
+    if (!res.ok) throw new Error("Failed to fetch QR");
+    return URL.createObjectURL(await res.blob());
+  },
 };
