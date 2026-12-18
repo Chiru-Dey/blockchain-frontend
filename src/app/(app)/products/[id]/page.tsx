@@ -2,17 +2,25 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
 import { useParams } from "next/navigation";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
-import { Loader2, ExternalLink, CheckCircle2, AlertCircle, Clock, PackageCheck } from "lucide-react";
-import { TransferDialog } from "@/components/transfer-dialog";
-import { CustodyTimeline } from "@/components/custody-timeline";
-import { useAuth } from "@/lib/auth-context";
 import Image from "next/image";
 import { toast } from "sonner";
+
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { TransferDialog } from "@/components/transfer-dialog";
+import { CustodyTimeline } from "@/components/custody-timeline";
+import {
+  Loader2,
+  ExternalLink,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  PackageCheck,
+} from "lucide-react";
 
 function ProductDetailContent() {
   const { id } = useParams();
@@ -20,59 +28,80 @@ function ProductDetailContent() {
   const { user } = useAuth();
   const [qrUrl, setQrUrl] = useState<string | null>(null);
 
-  // 1. Fetch Product
   const { data: product, isLoading: productLoading } = useQuery({
     queryKey: ["product", id],
     queryFn: () => api.getProduct(id as string),
-    refetchInterval: (query) => (query.state.data?.tx_status === "pending" ? 3000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.tx_status === "pending" ? 3000 : false,
   });
 
-  // 2. Fetch History (needed for logic)
   const { data: history, isLoading: historyLoading } = useQuery({
     queryKey: ["history", id],
     queryFn: () => api.history(id as string),
-    refetchInterval: (query) => (query.state.data?.some((e: any) => e.tx_status === "pending") ? 3000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.some((e) => e.tx_status === "pending") ? 3000 : false,
   });
 
-  // Load QR Code
   useEffect(() => {
     if (product?.id) {
-      api.getQrBlob(product.id).then(setQrUrl).catch(() => {});
+      api
+        .getQrBlob(product.id)
+        .then(setQrUrl)
+        .catch(() => {});
     }
   }, [product?.id]);
 
-  // Handle "Mark as Received"
   const handleReceive = async () => {
-    if (!product) return;
+    if (!product || !user) return;
     try {
-      // Call the existing transfer endpoint with action RECEIVED
       await api.transfer({
         product_id: product.id,
         action: "RECEIVED",
-        to_party_id: user!.id, // Transferring to self
+        to_party_id: user.id,
       });
       toast.success("Product marked as received!");
-      
-      // CRITICAL: Force refresh of data so UI updates immediately
       queryClient.invalidateQueries({ queryKey: ["history", id] });
       queryClient.invalidateQueries({ queryKey: ["product", id] });
-    } catch (err) {
+    } catch {
       toast.error("Failed to mark as received");
     }
   };
 
-  if (productLoading || historyLoading) return <div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>;
-  if (!product) return <div className="text-center p-10 text-red-500">Product not found</div>;
+  if (productLoading || historyLoading)
+    return (
+      <div className="flex justify-center p-10">
+        <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
 
-  // Logic for UI State
+  if (!product)
+    return <div className="text-center p-10 text-red-500">Product not found</div>;
+
+  // Newest event is last in the array (endpoint returns ascending order)
   const lastEvent = history && history.length > 0 ? history[history.length - 1] : null;
-  const isShippedToMe = lastEvent?.action === "SHIPPED" && product.owner_id === user?.id;
-  const canTransfer = product.owner_id === user?.id && (lastEvent?.action === "RECEIVED" || lastEvent?.action === "MANUFACTURED" || !lastEvent);
+  const isOwner = product.owner_id === user?.id;
+  const isShippedToMe = isOwner && lastEvent?.action === "SHIPPED";
+  const canTransfer =
+    isOwner &&
+    user?.role !== "customer" &&
+    (!lastEvent || lastEvent.action !== "SHIPPED");
 
   const statusConfig = {
-    pending: { color: "bg-yellow-100 text-yellow-800 border-yellow-200", icon: Clock, text: "Anchoring to Blockchain..." },
-    confirmed: { color: "bg-green-100 text-green-800 border-green-200", icon: CheckCircle2, text: "Confirmed on Sepolia" },
-    failed: { color: "bg-red-100 text-red-800 border-red-200", icon: AlertCircle, text: "Transaction Failed" },
+    pending: {
+      color: "bg-yellow-100 text-yellow-800 border-yellow-200",
+      icon: Clock,
+      text: "Anchoring to Blockchain...",
+    },
+    confirmed: {
+      color: "bg-green-100 text-green-800 border-green-200",
+      icon: CheckCircle2,
+      text: "Confirmed on Sepolia",
+    },
+    failed: {
+      color: "bg-red-100 text-red-800 border-red-200",
+      icon: AlertCircle,
+      text: "Transaction Failed",
+    },
   };
   const currentStatus = statusConfig[product.tx_status] || statusConfig.pending;
   const StatusIcon = currentStatus.icon;
@@ -84,18 +113,21 @@ function ProductDetailContent() {
           <h2 className="text-2xl font-bold tracking-tight">{product.name}</h2>
           <p className="text-muted-foreground">{product.brand}</p>
         </div>
-        <div className={`flex items-center gap-2 px-3 py-1 rounded-full border text-sm font-medium ${currentStatus.color}`}>
+        <div
+          className={`flex items-center gap-2 px-3 py-1 rounded-full border text-sm font-medium ${currentStatus.color}`}
+        >
           <StatusIcon className="h-4 w-4" />
           {currentStatus.text}
         </div>
       </div>
 
-      {/* 1. Action Required Banner (Only if SHIPPED to me) */}
       {isShippedToMe && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center justify-between">
           <div>
             <h3 className="font-bold text-blue-900">Action Required</h3>
-            <p className="text-sm text-blue-700">This product has been shipped to you. Please confirm receipt.</p>
+            <p className="text-sm text-blue-700">
+              This product has been shipped to you. Please confirm receipt.
+            </p>
           </div>
           <Button onClick={handleReceive} className="bg-blue-600 hover:bg-blue-700">
             <PackageCheck className="mr-2 h-4 w-4" /> Mark as Received
@@ -105,11 +137,15 @@ function ProductDetailContent() {
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle>Details</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>Details</CardTitle>
+          </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1">
               <Label>Batch Number</Label>
-              <p className="font-mono text-sm bg-slate-100 p-2 rounded">{product.attributes?.batch || "N/A"}</p>
+              <p className="font-mono text-sm bg-slate-100 p-2 rounded">
+                {product.attributes?.batch || "N/A"}
+              </p>
             </div>
             <div className="space-y-1">
               <Label>Product ID</Label>
@@ -118,9 +154,16 @@ function ProductDetailContent() {
             {product.tx_hash && (
               <div className="space-y-1">
                 <Label>Transaction Hash</Label>
-                <p className="font-mono text-xs text-slate-500 break-all">{product.tx_hash}</p>
+                <p className="font-mono text-xs text-slate-500 break-all">
+                  {product.tx_hash}
+                </p>
                 {product.tx_status === "confirmed" && (
-                  <a href={`https://sepolia.etherscan.io/tx/${product.tx_hash}`} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1 mt-1">
+                  <a
+                    href={`https://sepolia.etherscan.io/tx/${product.tx_hash}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs text-blue-600 hover:underline flex items-center gap-1 mt-1"
+                  >
                     View on Etherscan <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
@@ -130,33 +173,52 @@ function ProductDetailContent() {
         </Card>
 
         <Card>
-          <CardHeader><CardTitle>QR Code</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>QR Code</CardTitle>
+          </CardHeader>
           <CardContent className="flex flex-col items-center justify-center p-6">
             {qrUrl ? (
-              <Image src={qrUrl} alt="Product QR" width={192} height={192} unoptimized className="border rounded-lg" />
+              <Image
+                src={qrUrl}
+                alt="Product QR"
+                width={192}
+                height={192}
+                unoptimized
+                className="border rounded-lg"
+              />
             ) : (
-              <div className="w-48 h-48 bg-slate-100 rounded-lg flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>
+              <div className="w-48 h-48 bg-slate-100 rounded-lg flex items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
             )}
-            <p className="text-xs text-muted-foreground mt-4 text-center">Scan to verify authenticity</p>
+            <p className="text-xs text-muted-foreground mt-4 text-center">
+              Scan to verify authenticity
+            </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* 2. Transfer Form (Only if I own it AND it's not waiting for receipt) */}
       {canTransfer && (
         <Card>
-          <CardHeader><CardTitle>Transfer Ownership</CardTitle></CardHeader>
+          <CardHeader>
+            <CardTitle>Transfer Ownership</CardTitle>
+          </CardHeader>
           <CardContent>
-            <TransferDialog productId={product.id} onTransferComplete={() => {
-              queryClient.invalidateQueries({ queryKey: ["history", id] });
-              queryClient.invalidateQueries({ queryKey: ["product", id] });
-            }} />
+            <TransferDialog
+              productId={product.id}
+              onTransferComplete={() => {
+                queryClient.invalidateQueries({ queryKey: ["history", id] });
+                queryClient.invalidateQueries({ queryKey: ["product", id] });
+              }}
+            />
           </CardContent>
         </Card>
       )}
 
       <Card>
-        <CardHeader><CardTitle>History</CardTitle></CardHeader>
+        <CardHeader>
+          <CardTitle>History</CardTitle>
+        </CardHeader>
         <CardContent>
           <CustodyTimeline productId={product.id} />
         </CardContent>
@@ -167,7 +229,13 @@ function ProductDetailContent() {
 
 export default function ProductDetailPage() {
   return (
-    <Suspense fallback={<div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>}>
+    <Suspense
+      fallback={
+        <div className="flex justify-center p-10">
+          <Loader2 className="h-8 w-8 animate-spin" />
+        </div>
+      }
+    >
       <ProductDetailContent />
     </Suspense>
   );

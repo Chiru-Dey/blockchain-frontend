@@ -1,4 +1,3 @@
-import { Badge } from "@/components/ui/badge";
 import { ShieldCheck, ShieldAlert, ShieldX, ShieldQuestion } from "lucide-react";
 
 interface VerdictBadgeProps {
