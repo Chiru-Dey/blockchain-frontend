@@ -1,37 +1,73 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { Suspense, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { Loader2, ExternalLink, CheckCircle2, AlertCircle, Clock } from "lucide-react";
-import { useEffect, useState } from "react";
-import Image from "next/image";
+import { Button } from "@/components/ui/button";
+import { Loader2, ExternalLink, CheckCircle2, AlertCircle, Clock, PackageCheck } from "lucide-react";
 import { TransferDialog } from "@/components/transfer-dialog";
 import { CustodyTimeline } from "@/components/custody-timeline";
 import { useAuth } from "@/lib/auth-context";
+import Image from "next/image";
+import { toast } from "sonner";
 
-export default function ProductDetailPage() {
+function ProductDetailContent() {
   const { id } = useParams();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const [qrUrl, setQrUrl] = useState<string | null>(null);
 
-  const { data: product, isLoading, refetch } = useQuery({
+  // 1. Fetch Product
+  const { data: product, isLoading: productLoading } = useQuery({
     queryKey: ["product", id],
     queryFn: () => api.getProduct(id as string),
-    // The magic: poll every 3s ONLY while status is pending
     refetchInterval: (query) => (query.state.data?.tx_status === "pending" ? 3000 : false),
   });
 
+  // 2. Fetch History (needed for logic)
+  const { data: history, isLoading: historyLoading } = useQuery({
+    queryKey: ["history", id],
+    queryFn: () => api.history(id as string),
+    refetchInterval: (query) => (query.state.data?.some((e: any) => e.tx_status === "pending") ? 3000 : false),
+  });
+
+  // Load QR Code
   useEffect(() => {
     if (product?.id) {
       api.getQrBlob(product.id).then(setQrUrl).catch(() => {});
     }
   }, [product?.id]);
 
-  if (isLoading) return <div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  // Handle "Mark as Received"
+  const handleReceive = async () => {
+    if (!product) return;
+    try {
+      // Call the existing transfer endpoint with action RECEIVED
+      await api.transfer({
+        product_id: product.id,
+        action: "RECEIVED",
+        to_party_id: user!.id, // Transferring to self
+      });
+      toast.success("Product marked as received!");
+      
+      // CRITICAL: Force refresh of data so UI updates immediately
+      queryClient.invalidateQueries({ queryKey: ["history", id] });
+      queryClient.invalidateQueries({ queryKey: ["product", id] });
+    } catch (err) {
+      toast.error("Failed to mark as received");
+    }
+  };
+
+  if (productLoading || historyLoading) return <div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>;
   if (!product) return <div className="text-center p-10 text-red-500">Product not found</div>;
+
+  // Logic for UI State
+  const lastEvent = history && history.length > 0 ? history[history.length - 1] : null;
+  const isShippedToMe = lastEvent?.action === "SHIPPED" && product.owner_id === user?.id;
+  const canTransfer = product.owner_id === user?.id && (lastEvent?.action === "RECEIVED" || lastEvent?.action === "MANUFACTURED" || !lastEvent);
 
   const statusConfig = {
     pending: { color: "bg-yellow-100 text-yellow-800 border-yellow-200", icon: Clock, text: "Anchoring to Blockchain..." },
@@ -53,6 +89,19 @@ export default function ProductDetailPage() {
           {currentStatus.text}
         </div>
       </div>
+
+      {/* 1. Action Required Banner (Only if SHIPPED to me) */}
+      {isShippedToMe && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center justify-between">
+          <div>
+            <h3 className="font-bold text-blue-900">Action Required</h3>
+            <p className="text-sm text-blue-700">This product has been shipped to you. Please confirm receipt.</p>
+          </div>
+          <Button onClick={handleReceive} className="bg-blue-600 hover:bg-blue-700">
+            <PackageCheck className="mr-2 h-4 w-4" /> Mark as Received
+          </Button>
+        </div>
+      )}
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
@@ -93,26 +142,33 @@ export default function ProductDetailPage() {
         </Card>
       </div>
 
-      {/* Transfer Section - Only show if current user is the owner */}
-      {product.owner_id === user?.id && (
+      {/* 2. Transfer Form (Only if I own it AND it's not waiting for receipt) */}
+      {canTransfer && (
         <Card>
           <CardHeader><CardTitle>Transfer Ownership</CardTitle></CardHeader>
           <CardContent>
-            <TransferDialog 
-              productId={product.id} 
-              onTransferComplete={() => refetch()} 
-            />
+            <TransferDialog productId={product.id} onTransferComplete={() => {
+              queryClient.invalidateQueries({ queryKey: ["history", id] });
+              queryClient.invalidateQueries({ queryKey: ["product", id] });
+            }} />
           </CardContent>
         </Card>
       )}
 
-      {/* History Section */}
       <Card>
-        <CardHeader><CardTitle>Custody History</CardTitle></CardHeader>
+        <CardHeader><CardTitle>History</CardTitle></CardHeader>
         <CardContent>
           <CustodyTimeline productId={product.id} />
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function ProductDetailPage() {
+  return (
+    <Suspense fallback={<div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>}>
+      <ProductDetailContent />
+    </Suspense>
   );
 }

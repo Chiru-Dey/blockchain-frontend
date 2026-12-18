@@ -13,8 +13,12 @@ export default function DashboardPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Welcome back, {user?.username}</h2>
-        <p className="text-muted-foreground">Here&apos;s an overview of your supply chain operations.</p>
+        <h2 className="text-2xl font-bold tracking-tight">
+          Welcome back, {user?.username}
+        </h2>
+        <p className="text-muted-foreground">
+          Here&apos;s an overview of your supply chain operations.
+        </p>
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -27,16 +31,18 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
 
-        <Card className="md:col-span-2">
-          <CardHeader>
-            <CardTitle>Quick Actions</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Button onClick={() => router.push("/products/new")}>
-              <Plus className="mr-2 h-4 w-4" /> Create New Product
-            </Button>
-          </CardContent>
-        </Card>
+        {user?.role === "manufacturer" && (
+          <Card className="md:col-span-2">
+            <CardHeader>
+              <CardTitle>Quick Actions</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Button onClick={() => router.push("/products/new")}>
+                <Plus className="mr-2 h-4 w-4" /> Create New Product
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );

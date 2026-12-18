@@ -24,3 +24,18 @@ export interface CustodyEvent {
   tx_status: string;
   created_at: string;
 }
+
+export interface VerifyResult {
+  status: "GENUINE" | "TAMPERED" | "SUSPICIOUS" | "UNKNOWN";
+  flags: string[];
+  chain_verified: boolean;
+  scan_count_last_hour: number;
+  product: {
+    id: string;
+    name: string;
+    brand: string;
+    attributes: Record<string, string>;
+    data_hash: string;
+    on_chain_hash?: string;
+  };
+}

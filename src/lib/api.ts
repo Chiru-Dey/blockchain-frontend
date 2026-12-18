@@ -1,17 +1,28 @@
-import { CustodyEvent, Product } from "./types";
+import { Product, CustodyEvent, VerifyResult } from "./types";
 export type User = { id: string; username: string; role: string };
 
 const BASE = process.env.NEXT_PUBLIC_API_URL!;
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 export class AuthError extends Error {
-  constructor() { super("Session expired"); }
+  constructor() {
+    super("Session expired");
+  }
 }
 
-async function request<T>(path: string, init: RequestInit = {}, auth = true): Promise<T> {
+async function request<T>(
+  path: string,
+  init: RequestInit = {},
+  auth = true,
+): Promise<T> {
   const headers = new Headers(init.headers);
   if (auth) {
     const t = localStorage.getItem("token");
@@ -22,14 +33,19 @@ async function request<T>(path: string, init: RequestInit = {}, auth = true): Pr
 
   if (!res.ok) {
     let detail = res.statusText;
-    try { detail = (await res.json()).detail ?? detail; } catch {}
+    try {
+      detail = (await res.json()).detail ?? detail;
+    } catch {}
     if (res.status === 401 && auth) {
       localStorage.removeItem("token");
       // Signal auth context to handle redirect — keeps api.ts navigation-free
       window.dispatchEvent(new CustomEvent("auth:unauthorized"));
       throw new AuthError();
     }
-    throw new ApiError(res.status, typeof detail === "string" ? detail : JSON.stringify(detail));
+    throw new ApiError(
+      res.status,
+      typeof detail === "string" ? detail : JSON.stringify(detail),
+    );
   }
 
   if (res.status === 204) return {} as T;
@@ -37,26 +53,46 @@ async function request<T>(path: string, init: RequestInit = {}, auth = true): Pr
 }
 
 export const api = {
-  health: () => request<{ status: string; database: boolean }>("/health", {}, false),
-  register: (b: object) => request("/auth/register", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b),
-  }, false),
-  login: (username: string, password: string) => request<{ access_token: string }>(
-    "/auth/login",
-    { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ username, password }).toString() },
-    false,
-  ),
+  health: () =>
+    request<{ status: string; database: boolean }>("/health", {}, false),
+  register: (b: object) =>
+    request(
+      "/auth/register",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(b),
+      },
+      false,
+    ),
+  login: (username: string, password: string) =>
+    request<{ access_token: string }>(
+      "/auth/login",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ username, password }).toString(),
+      },
+      false,
+    ),
   me: () => request<User>("/auth/me"),
-  lookup: (u: string) => request<{ id: string; username: string; role: string }>(`/users/lookup?username=${encodeURIComponent(u)}`),
-    listProducts: () => request<Product[]>("/products"),
-  createProduct: (b: { name: string; brand: string; attributes: Record<string, string> }) =>
+  lookup: (u: string) =>
+    request<{ id: string; username: string; role: string }>(
+      `/users/lookup?username=${encodeURIComponent(u)}`,
+    ),
+  listProducts: () => request<Product[]>("/products"),
+  createProduct: (b: {
+    name: string;
+    brand: string;
+    attributes: Record<string, string>;
+  }) =>
     request<Product>("/products", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(b),
     }),
   getProduct: (id: string) => request<Product>(`/products/${id}`),
-  
+
   // QR returns a blob (image), not JSON
   getQrBlob: async (id: string): Promise<string> => {
     const res = await fetch(`${BASE}/products/${id}/qr`, {
@@ -65,11 +101,18 @@ export const api = {
     if (!res.ok) throw new Error("Failed to fetch QR");
     return URL.createObjectURL(await res.blob());
   },
-    transfer: (b: { product_id: string; action: string; to_party_id: string; location?: string; notes?: string }) =>
+  transfer: (b: {
+    product_id: string;
+    action: string;
+    to_party_id: string;
+    location?: string;
+    notes?: string;
+  }) =>
     request("/custody/transfer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(b),
     }),
   history: (id: string) => request<CustodyEvent[]>(`/custody/${id}/history`),
+verify: (id: string) => request<VerifyResult>(`/verify/${id}`, {}, false),
 };

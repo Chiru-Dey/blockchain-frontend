@@ -17,7 +17,6 @@ interface TransferDialogProps {
 export function TransferDialog({ productId, onTransferComplete }: TransferDialogProps) {
   const [username, setUsername] = useState("");
   const [recipient, setRecipient] = useState<{ id: string; username: string; role: string } | null>(null);
-  const [action, setAction] = useState("SHIPPED");
   const [location, setLocation] = useState("");
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
@@ -42,16 +41,16 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
     if (!recipient) return;
     setLoading(true);
     try {
+      // Action is always SHIPPED from this dialog
       await api.transfer({
         product_id: productId,
-        action,
+        action: "SHIPPED",
         to_party_id: recipient.id,
         location: location || undefined,
         notes: notes || undefined,
       });
-      toast.success(`Transferred to ${recipient.username}!`);
+      toast.success(`Shipped to ${recipient.username}!`);
       onTransferComplete();
-      // In a real app, you'd close a modal here. For now, we just reset.
       setRecipient(null);
       setUsername("");
       setLocation("");
@@ -65,7 +64,7 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4 border p-4 rounded-lg bg-slate-50">
-      <h3 className="font-semibold text-lg">Transfer Ownership</h3>
+      <h3 className="font-semibold text-lg">Ship Product</h3>
       
       <div className="space-y-2">
         <Label>Recipient Username</Label>
@@ -88,23 +87,9 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label>Action</Label>
-          <select 
-            value={action} 
-            onChange={e => setAction(e.target.value)}
-            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-          >
-            <option value="SHIPPED">SHIPPED</option>
-            <option value="RECEIVED">RECEIVED</option>
-            <option value="SOLD">SOLD</option>
-          </select>
-        </div>
-        <div className="space-y-2">
-          <Label>Location (Optional)</Label>
-          <Input value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Mumbai Warehouse" />
-        </div>
+      <div className="space-y-2">
+        <Label>Location (Optional)</Label>
+        <Input value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Mumbai Warehouse" />
       </div>
 
       <div className="space-y-2">
@@ -113,7 +98,7 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
       </div>
 
       <Button type="submit" className="w-full" disabled={!recipient || loading}>
-        {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Transferring...</> : <><ArrowRight className="mr-2 h-4 w-4" /> Transfer Ownership</>}
+        {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Shipping...</> : <><ArrowRight className="mr-2 h-4 w-4" /> Ship to Recipient</>}
       </Button>
     </form>
   );
