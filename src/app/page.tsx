@@ -12,12 +12,12 @@ export default function Home() {
           <span className="font-bold text-xl text-slate-900">ChainVerify</span>
         </div>
         <div className="flex gap-4">
-          <Button variant="ghost" asChild>
-            <Link href="/login">Login</Link>
-          </Button>
-          <Button asChild>
-            <Link href="/register">Get Started</Link>
-          </Button>
+          <Link href="/login">
+            <Button variant="ghost">Login</Button>
+          </Link>
+          <Link href="/register">
+            <Button>Get Started</Button>
+          </Link>
         </div>
       </header>
 
@@ -29,20 +29,21 @@ export default function Home() {
             <span className="text-emerald-600">Supply Chain Verification</span>
           </h1>
           <p className="text-xl text-slate-600 max-w-2xl mx-auto">
-            Anchor your product data to the Ethereum blockchain. If a hacker
-            alters your database, the blockchain proves it instantly.
+            Anchor your product data to the Ethereum blockchain. If a hacker alters your database, 
+            the blockchain proves it instantly.
           </p>
-
+          
           <div className="flex flex-col sm:flex-row gap-4 justify-center pt-4">
-            <Button
-              size="lg"
-              asChild
-              className="bg-emerald-600 hover:bg-emerald-700">
-              <Link href="/register">Start Verifying Products</Link>
-            </Button>
-            <Button size="lg" variant="outline" asChild>
-              <Link href="/dashboard">View Demo Dashboard</Link>
-            </Button>
+            <Link href="/register">
+              <Button size="lg" className="bg-emerald-600 hover:bg-emerald-700">
+                Start Verifying Products
+              </Button>
+            </Link>
+            <Link href="/dashboard">
+              <Button size="lg" variant="outline">
+                View Demo Dashboard
+              </Button>
+            </Link>
           </div>
 
           {/* Feature Grid */}
@@ -52,30 +53,21 @@ export default function Home() {
                 <Lock className="h-5 w-5 text-emerald-600" />
               </div>
               <h3 className="font-bold text-lg">Immutable Proof</h3>
-              <p className="text-slate-600 text-sm">
-                SHA-256 hashes anchored on Ethereum Sepolia. Mathematically
-                impossible to forge.
-              </p>
+              <p className="text-slate-600 text-sm">SHA-256 hashes anchored on Ethereum Sepolia. Mathematically impossible to forge.</p>
             </div>
             <div className="space-y-3">
               <div className="h-10 w-10 rounded-lg bg-blue-100 flex items-center justify-center">
                 <QrCode className="h-5 w-5 text-blue-600" />
               </div>
               <h3 className="font-bold text-lg">Instant Consumer Verify</h3>
-              <p className="text-slate-600 text-sm">
-                Customers scan a QR code to instantly verify authenticity
-                without logging in.
-              </p>
+              <p className="text-slate-600 text-sm">Customers scan a QR code to instantly verify authenticity without logging in.</p>
             </div>
             <div className="space-y-3">
               <div className="h-10 w-10 rounded-lg bg-amber-100 flex items-center justify-center">
                 <ShieldCheck className="h-5 w-5 text-amber-600" />
               </div>
               <h3 className="font-bold text-lg">Fraud Detection</h3>
-              <p className="text-slate-600 text-sm">
-                Automatically flags cloned QR codes, premature scans, and
-                impossible geo-jumps.
-              </p>
+              <p className="text-slate-600 text-sm">Automatically flags cloned QR codes, premature scans, and impossible geo-jumps.</p>
             </div>
           </div>
         </div>
