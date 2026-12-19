@@ -25,7 +25,6 @@ import { CustodyEvent } from "@/lib/types";
 import Image from "next/image";
 import { toast } from "sonner";
 
-// Polling interval: 5s instead of 3s to reduce load
 const POLL_INTERVAL_MS = 5000;
 
 function hasPending(events: CustodyEvent[] | undefined): boolean {
@@ -46,24 +45,24 @@ export function ProductDetailContent() {
       query.state.data?.tx_status === "pending" ? POLL_INTERVAL_MS : false,
   });
 
-  const { data: historyResponse, isLoading: historyLoading } = useQuery({
+  const {
+    data: historyResponse,
+    isLoading: historyLoading,
+    isFetching: historyFetching,
+  } = useQuery({
     queryKey: ["history", id, historyPage],
     queryFn: () => api.history(id as string, historyPage, 50),
     refetchInterval: (query) =>
       hasPending(query.state.data?.items) ? POLL_INTERVAL_MS : false,
-    placeholderData: (previousData) => previousData, // Keep showing old data during refetch
+    placeholderData: (previousData) => previousData,
   });
 
   const history = historyResponse?.items ?? [];
   const hasMoreHistory = historyResponse?.has_more ?? false;
 
-  // Only fetch the QR once the product is actually anchored
   useEffect(() => {
     if (product?.id && product.tx_status === "confirmed") {
-      api
-        .getQrBlob(product.id)
-        .then(setQrUrl)
-        .catch(() => {});
+      api.getQrBlob(product.id).then(setQrUrl).catch(() => {});
     }
   }, [product?.id, product?.tx_status]);
 
@@ -90,27 +89,23 @@ export function ProductDetailContent() {
       </div>
     );
   if (!product)
-    return (
-      <div className="text-center p-10 text-red-500">Product not found</div>
-    );
+    return <div className="text-center p-10 text-red-500">Product not found</div>;
 
-  const lastEvent = history && history.length > 0 ? history[history.length - 1] : null;
+  const lastEvent =
+    history && history.length > 0 ? history[history.length - 1] : null;
 
-  // Gate 1: product hash must be on-chain before QR / transfer exist
   const isProductAnchored = product.tx_status === "confirmed";
-  // Gate 2: the most recent custody action (e.g. the SHIPPED tx) must be confirmed
   const isLastActionConfirmed = !lastEvent || lastEvent.tx_status === "confirmed";
+  const isShippedToMe =
+    lastEvent?.action === "SHIPPED" && product.owner_id === user?.id;
 
-  const isShippedToMe = lastEvent?.action === "SHIPPED" && product.owner_id === user?.id;
-
-
-  const canTransfer = 
-    product.owner_id === user?.id && 
-    isProductAnchored && 
-    isLastActionConfirmed && 
+  const canTransfer =
+    product.owner_id === user?.id &&
+    isProductAnchored &&
+    isLastActionConfirmed &&
     (!lastEvent || lastEvent.action === "RECEIVED") &&
     user.role !== "customer";
-    
+
   const statusConfig = {
     pending: {
       color: "bg-yellow-100 text-yellow-800 border-yellow-200",
@@ -139,13 +134,13 @@ export function ProductDetailContent() {
           <p className="text-muted-foreground">{product.brand}</p>
         </div>
         <div
-          className={`flex items-center gap-2 px-3 py-1 rounded-full border text-sm font-medium ${currentStatus.color}`}>
+          className={`flex items-center gap-2 px-3 py-1 rounded-full border text-sm font-medium ${currentStatus.color}`}
+        >
           <StatusIcon className="h-4 w-4" />
           {currentStatus.text}
         </div>
       </div>
 
-      {/* Receive banner — button disabled until the SHIPPED tx confirms */}
       {isShippedToMe && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center justify-between">
           <div>
@@ -159,7 +154,8 @@ export function ProductDetailContent() {
           <Button
             onClick={handleReceive}
             disabled={lastEvent?.tx_status !== "confirmed"}
-            className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
+            className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
             <PackageCheck className="mr-2 h-4 w-4" /> Mark as Received
           </Button>
         </div>
@@ -194,7 +190,8 @@ export function ProductDetailContent() {
                     href={`https://sepolia.etherscan.io/tx/${product.tx_hash}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs text-blue-600 hover:underline flex items-center gap-1 mt-1">
+                    className="text-xs text-blue-600 hover:underline flex items-center gap-1 mt-1"
+                  >
                     View on Etherscan <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
@@ -203,7 +200,6 @@ export function ProductDetailContent() {
           </CardContent>
         </Card>
 
-        {/* QR — locked until anchored */}
         <Card>
           <CardHeader>
             <CardTitle>QR Code</CardTitle>
@@ -239,7 +235,6 @@ export function ProductDetailContent() {
         </Card>
       </div>
 
-      {/* Transfer — hidden until anchored AND last action confirmed */}
       {canTransfer && (
         <Card>
           <CardHeader>
@@ -262,10 +257,7 @@ export function ProductDetailContent() {
           <CardTitle>History</CardTitle>
         </CardHeader>
         <CardContent>
-          <CustodyTimeline
-            events={history}
-            isFetching={historyResponse !== undefined && historyResponse !== null}
-          />
+          <CustodyTimeline events={history} isFetching={historyFetching} />
           {(hasMoreHistory || historyPage > 1) && (
             <div className="flex items-center justify-between mt-4 pt-4 border-t">
               <span className="text-sm text-slate-500">
