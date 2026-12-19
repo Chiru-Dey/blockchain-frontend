@@ -30,6 +30,7 @@ export interface VerifyResult {
   flags: string[];
   chain_verified: boolean;
   scan_count_last_hour: number;
+  history: CustodyEvent[];
   product: {
     id: string;
     name: string;
