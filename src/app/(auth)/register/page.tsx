@@ -8,16 +8,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 
 export default function RegisterPage() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("manufacturer");
+  const [submitting, setSubmitting] = useState(false);
   const { register } = useAuth();
   const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    setSubmitting(true);
     try {
       await register(username, password, role);
       toast.success("Registered! Please log in.");
@@ -26,6 +30,8 @@ export default function RegisterPage() {
       const message =
         err instanceof Error ? err.message : "Registration failed";
       toast.error(message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -67,8 +73,15 @@ export default function RegisterPage() {
               <option value="customer">Customer</option>
             </select>
           </div>
-          <Button type="submit" className="w-full">
-            Register
+          <Button type="submit" className="w-full" disabled={submitting}>
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Creating account...
+              </>
+            ) : (
+              "Register"
+            )}
           </Button>
           <p className="text-center text-sm text-muted-foreground">
             Have an account?{" "}

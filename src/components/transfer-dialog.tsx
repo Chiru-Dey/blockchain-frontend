@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,16 +21,33 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
+  const [lookupStatus, setLookupStatus] = useState<
+    "idle" | "loading" | "found" | "invalid" | "not-found" | "error"
+  >("idle");
 
   const handleLookup = async () => {
-    if (!username) return;
-    setLookingUp(true);
-    try {
-      const user = await api.lookup(username);
-      setRecipient(user);
-    } catch {
-      toast.error("User not found");
+    const normalizedUsername = username.trim();
+    if (!normalizedUsername) {
       setRecipient(null);
+      setLookupStatus("invalid");
+      return;
+    }
+
+    if (lookingUp) return;
+    setLookingUp(true);
+    setLookupStatus("loading");
+    setRecipient(null);
+    try {
+      const user = await api.lookup(normalizedUsername);
+      setRecipient(user);
+      setLookupStatus("found");
+    } catch (err) {
+      setRecipient(null);
+      setLookupStatus(
+        err instanceof ApiError && err.status === 404
+          ? "not-found"
+          : "error",
+      );
     } finally {
       setLookingUp(false);
     }
@@ -38,7 +55,7 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!recipient) return;
+    if (!recipient || loading) return;
     setLoading(true);
     try {
       // Action is always SHIPPED from this dialog
@@ -55,6 +72,7 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
       setUsername("");
       setLocation("");
       setNotes("");
+      setLookupStatus("idle");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Transfer failed");
     } finally {
@@ -68,18 +86,63 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
       
       <div className="space-y-2">
         <Label>Recipient Username</Label>
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row">
           <Input 
-            value={username} 
-            onChange={e => setUsername(e.target.value)} 
-            placeholder="e.g. dist_123" 
+            value={username}
+            onChange={(e) => {
+              setUsername(e.target.value);
+              setRecipient(null);
+              setLookupStatus("idle");
+            }}
+            placeholder="e.g. dist_123"
+            disabled={lookingUp || loading}
+            aria-invalid={lookupStatus === "invalid"}
+            aria-describedby="recipient-search-status"
           />
-          <Button type="button" variant="outline" onClick={handleLookup} disabled={lookingUp}>
-            {lookingUp ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />}
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full sm:w-auto"
+            onClick={handleLookup}
+            disabled={lookingUp || loading}
+          >
+            {lookingUp ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Searching...
+              </>
+            ) : (
+              <>
+                <Search className="h-4 w-4" />
+                Search
+              </>
+            )}
           </Button>
         </div>
-        {recipient && (
-          <div className="flex items-center gap-2 text-sm">
+        <div
+          id="recipient-search-status"
+          aria-live="polite"
+          className="text-sm"
+        >
+          {lookupStatus === "loading" && (
+            <p className="text-muted-foreground">Searching for recipient...</p>
+          )}
+          {lookupStatus === "invalid" && (
+            <p className="text-destructive">Enter a username to search.</p>
+          )}
+          {lookupStatus === "not-found" && (
+            <p className="text-muted-foreground">
+              No user found for this username.
+            </p>
+          )}
+          {lookupStatus === "error" && (
+            <p className="text-destructive">
+              Unable to search right now. Please try again.
+            </p>
+          )}
+        </div>
+        {lookupStatus === "found" && recipient && (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
             <span>Found:</span>
             <Badge variant="secondary">{recipient.username}</Badge>
             <Badge variant="outline" className="capitalize">{recipient.role}</Badge>
@@ -89,12 +152,22 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
 
       <div className="space-y-2">
         <Label>Location (Optional)</Label>
-        <Input value={location} onChange={e => setLocation(e.target.value)} placeholder="e.g. Mumbai Warehouse" />
+        <Input
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
+          placeholder="e.g. Mumbai Warehouse"
+          disabled={loading}
+        />
       </div>
 
       <div className="space-y-2">
         <Label>Notes (Optional)</Label>
-        <Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g. Shipped via FedEx" />
+        <Input
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          placeholder="e.g. Shipped via FedEx"
+          disabled={loading}
+        />
       </div>
 
       <Button type="submit" className="w-full" disabled={!recipient || loading}>

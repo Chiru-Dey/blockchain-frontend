@@ -1,12 +1,12 @@
 import { Suspense } from "react";
 import { ProductDetailContent } from "./content";
-import { Loader2 } from "lucide-react";
+import { LoadingState } from "@/components/loading-state";
 
 export const instant = false;
 
 export default function ProductDetailPage() {
   return (
-    <Suspense fallback={<div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>}>
+    <Suspense fallback={<LoadingState label="Loading product..." className="min-h-[50vh]" />}>
       <ProductDetailContent />
     </Suspense>
   );

@@ -7,9 +7,9 @@ import { VerdictBadge } from "@/components/verdict-badge";
 import { HashCompare } from "@/components/hash-compare";
 import { CustodyEvent } from "@/lib/types";
 import {
-  Loader2,
   AlertTriangle,
   AlertCircle,
+  Loader2,
   Info,
   Clock,
   CheckCircle2,
@@ -17,6 +17,8 @@ import {
   FileText,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/loading-state";
 
 const FLAG_DESCRIPTIONS: Record<string, string> = {
   HASH_MISMATCH:
@@ -34,7 +36,7 @@ const FLAG_DESCRIPTIONS: Record<string, string> = {
 export function VerifyContent() {
   const { id } = useParams();
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["verify", id],
     queryFn: () => api.verify(id as string),
     refetchInterval: false,
@@ -43,9 +45,11 @@ export function VerifyContent() {
   });
   if (isLoading)
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-      </div>
+      <LoadingState
+        label="Verifying product..."
+        className="min-h-screen bg-slate-50"
+        iconClassName="h-7 w-7"
+      />
     );
 
   if (error || !data)
@@ -59,6 +63,21 @@ export function VerifyContent() {
               Could not retrieve product data. Please check the URL and try
               again.
             </p>
+            <Button
+              type="button"
+              className="mt-4"
+              disabled={isFetching}
+              onClick={() => refetch()}
+            >
+              {isFetching ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Retrying...
+                </>
+              ) : (
+                "Try again"
+              )}
+            </Button>
           </CardContent>
         </Card>
       </div>
@@ -74,11 +93,13 @@ export function VerifyContent() {
   } = data;
 
   return (
-    <div className="min-h-screen bg-slate-50 py-12 px-4">
+    <div className="min-h-screen bg-slate-50 py-8 px-4 sm:py-12 sm:px-6">
       <div className="max-w-2xl mx-auto space-y-6">
         <div className="text-center space-y-4">
           <VerdictBadge status={status} />
-          <h1 className="text-3xl font-bold text-slate-900">{product.name}</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 break-words">
+            {product.name}
+          </h1>
           <p className="text-lg text-slate-600">{product.brand}</p>
         </div>
 
@@ -88,12 +109,12 @@ export function VerifyContent() {
           </CardHeader>
           <CardContent className="space-y-2">
             {Object.entries(product.attributes || {}).map(([key, value]) => (
-              <div key={key} className="flex justify-between text-sm">
+              <div key={key} className="flex flex-col gap-1 sm:flex-row sm:justify-between text-sm">
                 <span className="text-slate-500 capitalize">{key}:</span>
                 <span className="font-medium">{value as string}</span>
               </div>
             ))}
-            <div className="flex justify-between text-sm pt-2 border-t">
+            <div className="flex items-center justify-between text-sm pt-2 border-t">
               <span className="text-slate-500">Scans last hour:</span>
               <span className="font-medium flex items-center gap-1">
                 <Clock className="h-3 w-3" /> {scan_count_last_hour}
@@ -138,8 +159,8 @@ export function VerifyContent() {
                     </div>
 
                     <div className="bg-white p-3 rounded-lg border shadow-sm">
-                      <div className="flex justify-between items-start mb-1">
-                        <div>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-start mb-1">
+                        <div className="min-w-0">
                           <span className="font-bold text-sm">
                             {event.action}
                           </span>
@@ -147,7 +168,7 @@ export function VerifyContent() {
                             by {event.actor_role}
                           </span>
                         </div>
-                        <span className="text-xs text-slate-500">
+                        <span className="text-xs text-slate-500 break-words">
                           {new Date(event.created_at).toLocaleString()}
                         </span>
                       </div>

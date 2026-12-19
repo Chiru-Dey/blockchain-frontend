@@ -5,17 +5,22 @@ import { useAuth } from "@/lib/auth-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
-import { Plus, Loader2 } from "lucide-react";
+import { Plus } from "lucide-react";
+import { LoadingState } from "@/components/loading-state";
 
 function DashboardContent() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const router = useRouter();
 
-if (!user) return <div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  if (isLoading || !user) {
+    return <LoadingState label="Loading dashboard..." className="min-h-[50vh]" />;
+  }
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">Welcome back, {user.username}</h2>
+      <div className="min-w-0">
+        <h2 className="text-xl sm:text-2xl font-bold tracking-tight break-words">
+          Welcome back, {user.username}
+        </h2>
         <p className="text-muted-foreground">Here&apos;s an overview of your supply chain operations.</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -33,7 +38,10 @@ if (!user) return <div className="flex justify-center p-10"><Loader2 className="
               <CardTitle>Quick Actions</CardTitle>
             </CardHeader>
             <CardContent>
-              <Button onClick={() => router.push("/products/new")}>
+              <Button
+                className="w-full sm:w-auto"
+                onClick={() => router.push("/products/new")}
+              >
                 <Plus className="mr-2 h-4 w-4" /> Create New Product
               </Button>
             </CardContent>
@@ -46,7 +54,7 @@ if (!user) return <div className="flex justify-center p-10"><Loader2 className="
 
 export default function DashboardPage() {
   return (
-    <Suspense fallback={<div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>}>
+    <Suspense fallback={<LoadingState label="Loading dashboard..." className="min-h-[50vh]" />}>
       <DashboardContent />
     </Suspense>
   );

@@ -27,6 +27,7 @@ function NewProductContent() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     try {
       const product = await api.createProduct({
@@ -46,9 +47,9 @@ function NewProductContent() {
   if (user && user.role !== "manufacturer") return null;
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
+    <div className="max-w-2xl mx-auto space-y-6 min-w-0">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Create Product</h2>
+        <h2 className="text-xl sm:text-2xl font-bold tracking-tight">Create Product</h2>
         <p className="text-muted-foreground">Register a new product and anchor its hash to the blockchain.</p>
       </div>
       <Card>

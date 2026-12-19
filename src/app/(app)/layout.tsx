@@ -1,22 +1,40 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
-import { useRouter } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LogOut, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SidebarNav } from "@/components/sidebar-nav";
+import { LoadingState } from "@/components/loading-state";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, isLoading, logout } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !user) router.push("/login");
   }, [user, isLoading, router]);
 
+  useEffect(() => {
+    const timeout = setTimeout(() => setMobileNavOpen(false), 0);
+    return () => clearTimeout(timeout);
+  }, [pathname]);
+
+  if (isLoading) {
+    return (
+      <LoadingState
+        label="Loading your session..."
+        className="min-h-screen w-full"
+        iconClassName="h-7 w-7"
+      />
+    );
+  }
+
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen overflow-x-hidden bg-slate-50">
       {/* Desktop Sidebar */}
       <aside className="hidden md:flex w-64 border-r bg-white flex-col">
         <div className="p-6 border-b">
@@ -44,11 +62,40 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Top Bar */}
       <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-white border-b flex items-center justify-between px-4 z-50">
-        <span className="font-bold text-lg">ChainVerify</span>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
+            aria-expanded={mobileNavOpen}
+            aria-controls="mobile-navigation"
+            onClick={() => setMobileNavOpen((open) => !open)}
+          >
+            {mobileNavOpen ? <X /> : <Menu />}
+          </Button>
+          <span className="font-bold text-lg">ChainVerify</span>
+        </div>
         <Button variant="ghost" size="sm" onClick={logout}>Logout</Button>
       </div>
 
-      <main className="flex-1 p-8 overflow-auto pt-20 md:pt-8">{children}</main>
+      {mobileNavOpen && (
+        <div
+          id="mobile-navigation"
+          className="md:hidden fixed inset-0 top-16 z-40 bg-white overflow-y-auto"
+        >
+          <Suspense fallback={<LoadingState label="Loading navigation..." className="p-6" />}>
+            <SidebarNav onNavigate={() => setMobileNavOpen(false)} />
+          </Suspense>
+          <div className="p-4 border-t">
+            <p className="text-sm font-medium">{user?.username}</p>
+            <p className="text-xs text-slate-500 capitalize">{user?.role}</p>
+          </div>
+        </div>
+      )}
+
+      <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8 overflow-x-hidden pt-20 md:pt-8">
+        {children}
+      </main>
     </div>
   );
 }
