@@ -1,8 +1,8 @@
 "use client";
 
-
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import Link from "next/link";
 import { Loader2, Plus } from "lucide-react";
 
 export default function ProductsPage() {
+  const { user } = useAuth();
   const { data: products, isLoading } = useQuery({
     queryKey: ["products"],
     queryFn: api.listProducts,
@@ -30,11 +31,13 @@ export default function ProductsPage() {
           <h2 className="text-2xl font-bold tracking-tight">Products</h2>
           <p className="text-muted-foreground">Manage your supply chain inventory.</p>
         </div>
-        <Link href="/products/new">
-        <Button>
-            <Plus className="mr-2 h-4 w-4" /> New Product
-        </Button>
-        </Link>
+        {user?.role === "manufacturer" && (
+          <Link href="/products/new">
+            <Button>
+              <Plus className="mr-2 h-4 w-4" /> New Product
+            </Button>
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -56,10 +59,12 @@ export default function ProductsPage() {
             </Card>
           </Link>
         ))}
-        
+
         {products?.length === 0 && (
           <div className="col-span-full text-center py-12 text-muted-foreground">
-            No products found. Create your first product to get started.
+            {user?.role === "manufacturer"
+              ? "No products found. Create your first product to get started."
+              : "No products in your custody yet. They will appear here once shipped to you."}
           </div>
         )}
       </div>
@@ -69,7 +74,7 @@ export default function ProductsPage() {
 
 function StatusBadge({ status }: { status: string }) {
   const variants: Record<string, "default" | "secondary" | "destructive"> = {
-    confirmed: "default", // green-ish in shadcn usually, or custom
+    confirmed: "default",
     pending: "secondary",
     failed: "destructive",
   };
