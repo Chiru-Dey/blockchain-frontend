@@ -60,7 +60,7 @@ The contrast is the pitch: *a consumer sees trust; an operator sees proof.*
 
 ## Live demo
 
-- **Frontend:** `https://<your-app>.vercel.app`
+- **Frontend:** `https://blockchain-frontend-ruddy.vercel.app/`
 - **API:** `https://blockchain-api-pgiv.onrender.com`
 - **API docs:** `https://blockchain-api-pgiv.onrender.com/docs`
 
