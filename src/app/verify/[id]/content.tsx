@@ -5,7 +5,6 @@ import { api } from "@/lib/api";
 import { useParams } from "next/navigation";
 import { VerdictBadge } from "@/components/verdict-badge";
 import { HashCompare } from "@/components/hash-compare";
-import { CustodyEvent } from "@/lib/types";
 import {
   Loader2,
   AlertTriangle,
@@ -17,6 +16,7 @@ import {
   FileText,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CustodyEvent } from "@/lib/types";
 
 const FLAG_DESCRIPTIONS: Record<string, string> = {
   HASH_MISMATCH:
@@ -41,6 +41,7 @@ export function VerifyContent() {
     refetchOnWindowFocus: false,
     staleTime: 1000 * 60 * 60,
   });
+
   if (isLoading)
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -64,14 +65,7 @@ export function VerifyContent() {
       </div>
     );
 
-  const {
-    status,
-    product,
-    flags,
-    chain_verified,
-    scan_count_last_hour,
-    history,
-  } = data;
+  const { status, product, flags, scan_count_last_hour, history } = data;
 
   return (
     <div className="min-h-screen bg-slate-50 py-12 px-4">
@@ -102,22 +96,19 @@ export function VerifyContent() {
           </CardContent>
         </Card>
 
-        {chain_verified && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Blockchain Verification</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <HashCompare
-                stored={product.data_hash}
-                onChain={product.on_chain_hash || "Loading..."}
-                matches={status !== "TAMPERED"}
-              />
-            </CardContent>
-          </Card>
-        )}
+        {/* P0 FIX: card always renders; HashCompare shows honest 3-state result */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Blockchain Verification</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <HashCompare
+              stored={product.data_hash}
+              onChain={product.on_chain_hash}
+            />
+          </CardContent>
+        </Card>
 
-        {/* Custody History */}
         {history && history.length > 0 && (
           <Card>
             <CardHeader>
@@ -136,7 +127,6 @@ export function VerifyContent() {
                         <Clock className="h-5 w-5 text-yellow-600 bg-white rounded-full animate-pulse" />
                       )}
                     </div>
-
                     <div className="bg-white p-3 rounded-lg border shadow-sm">
                       <div className="flex justify-between items-start mb-1">
                         <div>
