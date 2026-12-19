@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import { Loader2, Plus } from "lucide-react";
 
-export default function ProductsPage() {
+function ProductsContent() {
   const { user } = useAuth();
   const { data: products, isLoading } = useQuery({
     queryKey: ["products"],
@@ -39,7 +40,6 @@ export default function ProductsPage() {
           </Link>
         )}
       </div>
-
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {products?.map((product) => (
           <Link key={product.id} href={`/products/${product.id}`}>
@@ -59,7 +59,6 @@ export default function ProductsPage() {
             </Card>
           </Link>
         ))}
-
         {products?.length === 0 && (
           <div className="col-span-full text-center py-12 text-muted-foreground">
             {user?.role === "manufacturer"
@@ -82,5 +81,13 @@ function StatusBadge({ status }: { status: string }) {
     <Badge variant={variants[status] || "secondary"} className="capitalize">
       {status}
     </Badge>
+  );
+}
+
+export default function ProductsPage() {
+  return (
+    <Suspense fallback={<div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>}>
+      <ProductsContent />
+    </Suspense>
   );
 }
