@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -8,16 +8,24 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, Plus, ChevronLeft, ChevronRight } from "lucide-react";
+
+const PAGE_SIZE = 20;
 
 function ProductsContent() {
   const { user } = useAuth();
-  const { data: products, isLoading } = useQuery({
-    queryKey: ["products"],
-    queryFn: api.listProducts,
+  const [page, setPage] = useState(1);
+
+  const { data: response, isLoading } = useQuery({
+    queryKey: ["products", page],
+    queryFn: () => api.listProducts(page, PAGE_SIZE),
+    placeholderData: (previousData) => previousData,
   });
 
-  if (isLoading) {
+  const products = response?.items ?? [];
+  const hasMore = response?.has_more ?? false;
+
+  if (isLoading && !products.length) {
     return (
       <div className="flex items-center justify-center h-64">
         <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
@@ -41,7 +49,7 @@ function ProductsContent() {
         )}
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {products?.map((product) => (
+        {products.map((product) => (
           <Link key={product.id} href={`/products/${product.id}`}>
             <Card className="hover:shadow-md transition-shadow cursor-pointer">
               <CardHeader className="pb-2">
@@ -59,7 +67,7 @@ function ProductsContent() {
             </Card>
           </Link>
         ))}
-        {products?.length === 0 && (
+        {products.length === 0 && (
           <div className="col-span-full text-center py-12 text-muted-foreground">
             {user?.role === "manufacturer"
               ? "No products found. Create your first product to get started."
@@ -67,6 +75,27 @@ function ProductsContent() {
           </div>
         )}
       </div>
+      {(hasMore || page > 1) && (
+        <div className="flex items-center justify-center gap-4 pt-4">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            disabled={page <= 1}
+          >
+            <ChevronLeft className="h-4 w-4" /> Previous
+          </Button>
+          <span className="text-sm text-slate-500">Page {page}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setPage((p) => p + 1)}
+            disabled={!hasMore}
+          >
+            Next <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

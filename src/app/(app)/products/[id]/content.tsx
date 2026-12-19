@@ -15,6 +15,8 @@ import {
   Clock,
   PackageCheck,
   Lock,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import { TransferDialog } from "@/components/transfer-dialog";
 import { CustodyTimeline } from "@/components/custody-timeline";
@@ -23,27 +25,37 @@ import { CustodyEvent } from "@/lib/types";
 import Image from "next/image";
 import { toast } from "sonner";
 
+// Polling interval: 5s instead of 3s to reduce load
+const POLL_INTERVAL_MS = 5000;
+
+function hasPending(events: CustodyEvent[] | undefined): boolean {
+  return events?.some((e) => e.tx_status === "pending") ?? false;
+}
+
 export function ProductDetailContent() {
   const { id } = useParams();
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const [qrUrl, setQrUrl] = useState<string | null>(null);
+  const [historyPage, setHistoryPage] = useState(1);
 
   const { data: product, isLoading: productLoading } = useQuery({
     queryKey: ["product", id],
     queryFn: () => api.getProduct(id as string),
     refetchInterval: (query) =>
-      query.state.data?.tx_status === "pending" ? 3000 : false,
+      query.state.data?.tx_status === "pending" ? POLL_INTERVAL_MS : false,
   });
 
-  const { data: history, isLoading: historyLoading } = useQuery({
-    queryKey: ["history", id],
-    queryFn: () => api.history(id as string),
+  const { data: historyResponse, isLoading: historyLoading } = useQuery({
+    queryKey: ["history", id, historyPage],
+    queryFn: () => api.history(id as string, historyPage, 50),
     refetchInterval: (query) =>
-      query.state.data?.some((e: CustodyEvent) => e.tx_status === "pending")
-        ? 3000
-        : false,
+      hasPending(query.state.data?.items) ? POLL_INTERVAL_MS : false,
+    placeholderData: (previousData) => previousData, // Keep showing old data during refetch
   });
+
+  const history = historyResponse?.items ?? [];
+  const hasMoreHistory = historyResponse?.has_more ?? false;
 
   // Only fetch the QR once the product is actually anchored
   useEffect(() => {
@@ -250,7 +262,35 @@ export function ProductDetailContent() {
           <CardTitle>History</CardTitle>
         </CardHeader>
         <CardContent>
-          <CustodyTimeline productId={product.id} />
+          <CustodyTimeline
+            events={history}
+            isFetching={historyResponse !== undefined && historyResponse !== null}
+          />
+          {(hasMoreHistory || historyPage > 1) && (
+            <div className="flex items-center justify-between mt-4 pt-4 border-t">
+              <span className="text-sm text-slate-500">
+                Page {historyPage}
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                  disabled={historyPage <= 1}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setHistoryPage((p) => p + 1)}
+                  disabled={!hasMoreHistory}
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

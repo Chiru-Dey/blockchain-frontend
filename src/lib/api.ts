@@ -1,4 +1,4 @@
-import { Product, CustodyEvent, VerifyResult } from "./types";
+import { Product, CustodyEvent, VerifyResult, PaginatedResponse } from "./types";
 export type User = { id: string; username: string; role: string };
 
 const BASE = process.env.NEXT_PUBLIC_API_URL!;
@@ -52,6 +52,15 @@ async function request<T>(
   return res.json() as Promise<T>;
 }
 
+function buildQuery(params: Record<string, string | number | undefined>): string {
+  const searchParams = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined) searchParams.set(key, String(value));
+  });
+  const qs = searchParams.toString();
+  return qs ? `?${qs}` : "";
+}
+
 export const api = {
   health: () =>
     request<{ status: string; database: boolean }>("/health", {}, false),
@@ -80,7 +89,8 @@ export const api = {
     request<{ id: string; username: string; role: string }>(
       `/users/lookup?username=${encodeURIComponent(u)}`,
     ),
-  listProducts: () => request<Product[]>("/products"),
+  listProducts: (page = 1, pageSize = 20) =>
+    request<PaginatedResponse<Product>>(`/products${buildQuery({ page, page_size: pageSize })}`),
   createProduct: (b: {
     name: string;
     brand: string;
@@ -113,6 +123,9 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(b),
     }),
-  history: (id: string) => request<CustodyEvent[]>(`/custody/${id}/history`),
-verify: (id: string) => request<VerifyResult>(`/verify/${id}`, {}, false),
+  history: (id: string, page = 1, pageSize = 50) =>
+    request<PaginatedResponse<CustodyEvent>>(
+      `/custody/${id}/history${buildQuery({ page, page_size: pageSize })}`,
+    ),
+  verify: (id: string) => request<VerifyResult>(`/verify/${id}`, {}, false),
 };

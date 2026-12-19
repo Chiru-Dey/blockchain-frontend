@@ -25,12 +25,24 @@ export interface CustodyEvent {
   created_at: string;
 }
 
+export interface PaginatedResponse<T> {
+  items: T[];
+  page: number;
+  page_size: number;
+  has_more: boolean;
+}
+
 export interface VerifyResult {
   status: "GENUINE" | "TAMPERED" | "SUSPICIOUS" | "UNKNOWN";
   flags: string[];
   chain_verified: boolean;
   scan_count_last_hour: number;
   history: CustodyEvent[];
+  pagination?: {
+    page: number;
+    page_size: number;
+    has_more: boolean;
+  };
   product: {
     id: string;
     name: string;
