@@ -37,9 +37,10 @@ export function VerifyContent() {
   const { data, isLoading, error } = useQuery({
     queryKey: ["verify", id],
     queryFn: () => api.verify(id as string),
-    refetchInterval: 5000,
+    refetchInterval: false,
+    refetchOnWindowFocus: false,
+    staleTime: 1000 * 60 * 60,
   });
-
   if (isLoading)
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
