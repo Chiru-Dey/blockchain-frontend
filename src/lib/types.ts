@@ -1,17 +1,28 @@
 export type TxStatus = "pending" | "confirmed" | "failed";
-export type Role = "manufacturer" | "distributor" | "retailer";
+export type Role = "manufacturer" | "distributor" | "wholesaler" | "retailer" | "customer";
+
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
 
 export interface Product {
   id: string;
   product_id_hash: string;
   name: string;
   brand: string;
-  attributes: Record<string, string>;
+  attributes: Record<string, JsonValue>;
   owner_id: string;
   data_hash: string;
   tx_hash: string | null;
   tx_status: TxStatus;
   created_at: string;
+  last_action?: string | null;
+  last_tx_status?: string | null;
 }
 
 export interface CustodyEvent {
@@ -47,7 +58,7 @@ export interface VerifyResult {
     id: string;
     name: string;
     brand: string;
-    attributes: Record<string, string>;
+    attributes: Record<string, JsonValue>;
     data_hash: string;
     on_chain_hash?: string;
   };

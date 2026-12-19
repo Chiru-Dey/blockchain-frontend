@@ -5,35 +5,30 @@ import { api } from "@/lib/api";
 import { useParams } from "next/navigation";
 import { VerdictBadge } from "@/components/verdict-badge";
 import { HashCompare } from "@/components/hash-compare";
-import {
-  Loader2,
-  AlertTriangle,
-  AlertCircle,
-  Info,
-  Clock,
-  CheckCircle2,
-  MapPin,
-  FileText,
+import { 
+  Loader2, 
+  AlertTriangle, 
+  Info, 
+  Clock, 
+  CheckCircle2, 
+  AlertCircle, 
+  MapPin, 
+  FileText 
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CustodyEvent } from "@/lib/types";
 
 const FLAG_DESCRIPTIONS: Record<string, string> = {
-  HASH_MISMATCH:
-    "The database record does not match the immutable blockchain anchor. The data may have been altered.",
-  PREMATURE_SCAN:
-    "This product was scanned before reaching the final retail stage.",
-  CLONED_QR:
-    "This QR code has been scanned excessively from multiple locations, suggesting it was copied.",
-  IMPOSSIBLE_GEO_JUMP:
-    "Scans occurred in distant locations within an impossible timeframe.",
-  NO_CUSTODY_HISTORY:
-    "No custody transfer events have been recorded for this product.",
+  HASH_MISMATCH: "The database record does not match the immutable blockchain anchor. The data may have been altered.",
+  PREMATURE_SCAN: "This product was scanned before reaching the final retail stage.",
+  CLONED_QR: "This QR code has been scanned excessively from multiple locations, suggesting it was copied.",
+  IMPOSSIBLE_GEO_JUMP: "Scans occurred in distant locations within an impossible timeframe.",
+  NO_CUSTODY_HISTORY: "No custody transfer events have been recorded for this product.",
 };
 
 export function VerifyContent() {
   const { id } = useParams();
-
+  
   const { data, isLoading, error } = useQuery({
     queryKey: ["verify", id],
     queryFn: () => api.verify(id as string),
@@ -42,34 +37,30 @@ export function VerifyContent() {
     staleTime: 1000 * 60 * 60,
   });
 
-  if (isLoading)
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-      </div>
-    );
+  if (isLoading) return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+    </div>
+  );
 
-  if (error || !data)
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <Card className="max-w-md w-full mx-4">
-          <CardContent className="p-6 text-center">
-            <AlertTriangle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-            <h2 className="text-xl font-bold mb-2">Verification Failed</h2>
-            <p className="text-slate-600">
-              Could not retrieve product data. Please check the URL and try
-              again.
-            </p>
-          </CardContent>
-        </Card>
-      </div>
-    );
+  if (error || !data) return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50">
+      <Card className="max-w-md w-full mx-4">
+        <CardContent className="p-6 text-center">
+          <AlertTriangle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+          <h2 className="text-xl font-bold mb-2">Verification Failed</h2>
+          <p className="text-slate-600">Could not retrieve product data. Please check the URL and try again.</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
 
-  const { status, product, flags, scan_count_last_hour, history } = data;
+  const { status, product, flags, chain_verified, scan_count_last_hour, history } = data;
 
   return (
     <div className="min-h-screen bg-slate-50 py-12 px-4">
       <div className="max-w-2xl mx-auto space-y-6">
+        
         <div className="text-center space-y-4">
           <VerdictBadge status={status} />
           <h1 className="text-3xl font-bold text-slate-900">{product.name}</h1>
@@ -77,16 +68,21 @@ export function VerifyContent() {
         </div>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Product Information</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Product Information</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {Object.entries(product.attributes || {}).map(([key, value]) => (
-              <div key={key} className="flex justify-between text-sm">
-                <span className="text-slate-500 capitalize">{key}:</span>
-                <span className="font-medium">{value as string}</span>
-              </div>
-            ))}
+            {Object.entries(product.attributes || {}).map(([key, value]) => {
+              const displayValue = typeof value === "object" && value !== null 
+                ? JSON.stringify(value) 
+                : String(value);
+              return (
+                <div key={key} className="flex justify-between text-sm">
+                  <span className="text-slate-500 capitalize">{key}:</span>
+                  <span className="font-medium truncate ml-2" title={displayValue}>
+                    {displayValue}
+                  </span>
+                </div>
+              );
+            })}
             <div className="flex justify-between text-sm pt-2 border-t">
               <span className="text-slate-500">Scans last hour:</span>
               <span className="font-medium flex items-center gap-1">
@@ -96,24 +92,19 @@ export function VerifyContent() {
           </CardContent>
         </Card>
 
-        {/* P0 FIX: card always renders; HashCompare shows honest 3-state result */}
         <Card>
-          <CardHeader>
-            <CardTitle>Blockchain Verification</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Blockchain Verification</CardTitle></CardHeader>
           <CardContent>
-            <HashCompare
-              stored={product.data_hash}
-              onChain={product.on_chain_hash}
+            <HashCompare 
+              stored={product.data_hash} 
+              onChain={product.on_chain_hash} 
             />
           </CardContent>
         </Card>
 
         {history && history.length > 0 && (
           <Card>
-            <CardHeader>
-              <CardTitle>Product Journey</CardTitle>
-            </CardHeader>
+            <CardHeader><CardTitle>Product Journey</CardTitle></CardHeader>
             <CardContent>
               <div className="relative border-l-2 border-slate-200 ml-3 space-y-6 pl-6 py-2">
                 {history.map((event: CustodyEvent) => (
@@ -127,15 +118,12 @@ export function VerifyContent() {
                         <Clock className="h-5 w-5 text-yellow-600 bg-white rounded-full animate-pulse" />
                       )}
                     </div>
+                    
                     <div className="bg-white p-3 rounded-lg border shadow-sm">
                       <div className="flex justify-between items-start mb-1">
                         <div>
-                          <span className="font-bold text-sm">
-                            {event.action}
-                          </span>
-                          <span className="text-xs text-muted-foreground ml-2">
-                            by {event.actor_role}
-                          </span>
+                          <span className="font-bold text-sm">{event.action}</span>
+                          <span className="text-xs text-muted-foreground ml-2">by {event.actor_role}</span>
                         </div>
                         <span className="text-xs text-slate-500">
                           {new Date(event.created_at).toLocaleString()}
@@ -148,8 +136,7 @@ export function VerifyContent() {
                       )}
                       {event.notes && (
                         <p className="text-xs text-slate-500 italic mt-1 flex items-center gap-1">
-                          <FileText className="h-3 w-3" /> &quot;{event.notes}
-                          &quot;
+                          <FileText className="h-3 w-3" /> &quot;{event.notes}&quot;
                         </p>
                       )}
                     </div>
@@ -162,22 +149,14 @@ export function VerifyContent() {
 
         {flags && flags.length > 0 && (
           <Card className="border-amber-200 bg-amber-50">
-            <CardHeader>
-              <CardTitle className="text-amber-900 flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5" /> Security Flags
-              </CardTitle>
-            </CardHeader>
+            <CardHeader><CardTitle className="text-amber-900 flex items-center gap-2"><AlertTriangle className="h-5 w-5" /> Security Flags</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {flags.map((flag: string) => (
                 <div key={flag} className="flex gap-3 text-sm">
                   <Info className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
                   <div>
-                    <p className="font-bold text-amber-900">
-                      {flag.replace(/_/g, " ")}
-                    </p>
-                    <p className="text-amber-800">
-                      {FLAG_DESCRIPTIONS[flag] || "Anomaly detected."}
-                    </p>
+                    <p className="font-bold text-amber-900">{flag.replace(/_/g, ' ')}</p>
+                    <p className="text-amber-800">{FLAG_DESCRIPTIONS[flag] || "Anomaly detected."}</p>
                   </div>
                 </div>
               ))}
