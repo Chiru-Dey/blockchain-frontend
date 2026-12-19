@@ -16,7 +16,7 @@ import {
   PackageCheck,
   Lock,
   ChevronLeft,
-  ChevronRight,
+  ChevronRight
 } from "lucide-react";
 import { TransferDialog } from "@/components/transfer-dialog";
 import { CustodyTimeline } from "@/components/custody-timeline";
@@ -26,7 +26,6 @@ import Image from "next/image";
 import { toast } from "sonner";
 import { LoadingState } from "@/components/loading-state";
 
-// Polling interval: 5s instead of 3s to reduce load
 const POLL_INTERVAL_MS = 5000;
 
 function hasPending(events: CustodyEvent[] | undefined): boolean {
@@ -71,13 +70,12 @@ export function ProductDetailContent() {
     queryFn: () => api.history(id as string, historyPage, 50),
     refetchInterval: (query) =>
       hasPending(query.state.data?.items) ? POLL_INTERVAL_MS : false,
-    placeholderData: (previousData) => previousData, // Keep showing old data during refetch
+    placeholderData: (previousData) => previousData,
   });
 
   const history = historyResponse?.items ?? [];
   const hasMoreHistory = historyResponse?.has_more ?? false;
 
-  // Only fetch the QR once the product is actually anchored
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
@@ -198,42 +196,32 @@ export function ProductDetailContent() {
       <div className="text-center p-10 text-red-500">Product not found</div>
     );
 
-  const lastEvent = history && history.length > 0 ? history[history.length - 1] : null;
+  // Step 2d: Decouple gating from pagination using backend-provided latest event
+  const lastAction = product.last_action ?? (history.length ? history[history.length - 1].action : null);
+  const lastTx = product.last_tx_status ?? (history.length ? history[history.length - 1].tx_status : null);
 
-  // Gate 1: product hash must be on-chain before QR / transfer exist
   const isProductAnchored = product.tx_status === "confirmed";
-  // Gate 2: the most recent custody action (e.g. the SHIPPED tx) must be confirmed
-  const isLastActionConfirmed = !lastEvent || lastEvent.tx_status === "confirmed";
-
-  const isShippedToMe = lastEvent?.action === "SHIPPED" && product.owner_id === user?.id;
-
+  const isLastActionConfirmed = !lastAction || lastTx === "confirmed";
+  const isShippedToMe = lastAction === "SHIPPED" && product.owner_id === user?.id;
 
   const canTransfer = 
     product.owner_id === user?.id && 
     isProductAnchored && 
     isLastActionConfirmed && 
-    (!lastEvent || lastEvent.action === "RECEIVED") &&
+    (!lastAction || lastAction === "RECEIVED") &&
     user.role !== "customer";
-    
+
   const statusConfig = {
-    pending: {
-      color: "bg-yellow-100 text-yellow-800 border-yellow-200",
-      icon: Clock,
-      text: "Anchoring to Blockchain...",
-    },
-    confirmed: {
-      color: "bg-green-100 text-green-800 border-green-200",
-      icon: CheckCircle2,
-      text: "Confirmed on Sepolia",
-    },
-    failed: {
-      color: "bg-red-100 text-red-800 border-red-200",
-      icon: AlertCircle,
-      text: "Transaction Failed",
-    },
+    pending: { color: "bg-yellow-100 text-yellow-800 border-yellow-200", icon: Clock, text: "Anchoring to Blockchain..." },
+    confirmed: { color: "bg-green-100 text-green-800 border-green-200", icon: CheckCircle2, text: "Confirmed on Sepolia" },
+    failed: { color: "bg-red-100 text-red-800 border-red-200", icon: AlertCircle, text: "Transaction Failed" },
   };
   const currentStatus = statusConfig[product.tx_status] || statusConfig.pending;
   const StatusIcon = currentStatus.icon;
+
+  // Safe attribute renderer
+  const renderAttr = (v: unknown) =>
+    typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
 
   return (
     <div className="space-y-6">
@@ -251,21 +239,20 @@ export function ProductDetailContent() {
         </div>
       </div>
 
-      {/* Receive banner — button disabled until the SHIPPED tx confirms */}
       {isShippedToMe && (
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-bold text-blue-900">Action Required</h3>
             <p className="text-sm text-blue-700">
-              {lastEvent?.tx_status === "pending"
-                ? "Shipping transaction is pending on the blockchain. Please wait…"
+              {lastTx === "pending"
+                ? "Shipping transaction is pending on blockchain. Please wait..."
                 : "This product has been shipped to you. Please confirm receipt."}
             </p>
           </div>
           <Button
             onClick={handleReceive}
             disabled={
-              lastEvent?.tx_status !== "confirmed" || receiving
+              lastTx !== "confirmed" || receiving
             }
             className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
             {receiving ? (
@@ -285,34 +272,24 @@ export function ProductDetailContent() {
 
       <div className="grid gap-6 md:grid-cols-2">
         <Card>
-          <CardHeader>
-            <CardTitle>Details</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Details</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1">
               <Label>Batch Number</Label>
               <p className="font-mono text-sm bg-slate-100 p-2 rounded">
-                {product.attributes?.batch || "N/A"}
+                {product.attributes?.batch ? renderAttr(product.attributes.batch) : "N/A"}
               </p>
             </div>
             <div className="space-y-1">
               <Label>Product ID</Label>
-              <p className="font-mono text-xs text-slate-500 break-all">
-                {product.id}
-              </p>
+              <p className="font-mono text-xs text-slate-500 break-all">{product.id}</p>
             </div>
             {product.tx_hash && (
               <div className="space-y-1">
                 <Label>Transaction Hash</Label>
-                <p className="font-mono text-xs text-slate-500 break-all">
-                  {product.tx_hash}
-                </p>
+                <p className="font-mono text-xs text-slate-500 break-all">{product.tx_hash}</p>
                 {product.tx_status === "confirmed" && (
-                  <a
-                    href={`https://sepolia.etherscan.io/tx/${product.tx_hash}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-xs text-blue-600 hover:underline flex items-center gap-1 mt-1">
+                  <a href={`https://sepolia.etherscan.io/tx/${product.tx_hash}`} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-600 hover:underline flex items-center gap-1 mt-1">
                     View on Etherscan <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
@@ -321,11 +298,8 @@ export function ProductDetailContent() {
           </CardContent>
         </Card>
 
-        {/* QR — locked until anchored */}
         <Card>
-          <CardHeader>
-            <CardTitle>QR Code</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>QR Code</CardTitle></CardHeader>
           <CardContent className="flex flex-col items-center justify-center p-6">
             {isProductAnchored ? (
               qrStatus === "ready" && qrUrl ? (
@@ -363,36 +337,26 @@ export function ProductDetailContent() {
               </div>
             )}
             <p className="text-xs text-muted-foreground mt-4 text-center">
-              {isProductAnchored
-                ? "Scan to verify authenticity"
-                : "Available after blockchain confirmation"}
+              {isProductAnchored ? "Scan to verify authenticity" : "Available after blockchain confirmation"}
             </p>
           </CardContent>
         </Card>
       </div>
 
-      {/* Transfer — hidden until anchored AND last action confirmed */}
       {canTransfer && (
         <Card>
-          <CardHeader>
-            <CardTitle>Transfer Ownership</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Transfer Ownership</CardTitle></CardHeader>
           <CardContent>
-            <TransferDialog
-              productId={product.id}
-              onTransferComplete={() => {
-                queryClient.invalidateQueries({ queryKey: ["history", id] });
-                queryClient.invalidateQueries({ queryKey: ["product", id] });
-              }}
-            />
+            <TransferDialog productId={product.id} onTransferComplete={() => {
+              queryClient.invalidateQueries({ queryKey: ["history", id] });
+              queryClient.invalidateQueries({ queryKey: ["product", id] });
+            }} />
           </CardContent>
         </Card>
       )}
 
       <Card>
-        <CardHeader>
-          <CardTitle>History</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle>History</CardTitle></CardHeader>
         <CardContent>
           <CustodyTimeline
             events={history}
@@ -400,9 +364,7 @@ export function ProductDetailContent() {
           />
           {(hasMoreHistory || historyPage > 1) && (
             <div className="flex items-center justify-between mt-4 pt-4 border-t">
-              <span className="text-sm text-slate-500">
-                Page {historyPage}
-              </span>
+              <span className="text-sm text-slate-500">Page {historyPage}</span>
               <div className="flex gap-2">
                 <Button
                   variant="outline"

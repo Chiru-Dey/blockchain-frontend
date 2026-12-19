@@ -21,21 +21,15 @@ import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/loading-state";
 
 const FLAG_DESCRIPTIONS: Record<string, string> = {
-  HASH_MISMATCH:
-    "The database record does not match the immutable blockchain anchor. The data may have been altered.",
-  PREMATURE_SCAN:
-    "This product was scanned before reaching the final retail stage.",
-  CLONED_QR:
-    "This QR code has been scanned excessively from multiple locations, suggesting it was copied.",
-  IMPOSSIBLE_GEO_JUMP:
-    "Scans occurred in distant locations within an impossible timeframe.",
-  NO_CUSTODY_HISTORY:
-    "No custody transfer events have been recorded for this product.",
+  HASH_MISMATCH: "The database record does not match the immutable blockchain anchor. The data may have been altered.",
+  PREMATURE_SCAN: "This product was scanned before reaching the final retail stage.",
+  CLONED_QR: "This QR code has been scanned excessively from multiple locations, suggesting it was copied.",
+  IMPOSSIBLE_GEO_JUMP: "Scans occurred in distant locations within an impossible timeframe.",
+  NO_CUSTODY_HISTORY: "No custody transfer events have been recorded for this product.",
 };
 
 export function VerifyContent() {
   const { id } = useParams();
-
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["verify", id],
     queryFn: () => api.verify(id as string),
@@ -83,18 +77,12 @@ export function VerifyContent() {
       </div>
     );
 
-  const {
-    status,
-    product,
-    flags,
-    chain_verified,
-    scan_count_last_hour,
-    history,
-  } = data;
+  const { status, product, flags, scan_count_last_hour, history } = data;
 
   return (
     <div className="min-h-screen bg-slate-50 py-8 px-4 sm:py-12 sm:px-6">
       <div className="max-w-2xl mx-auto space-y-6">
+
         <div className="text-center space-y-4">
           <VerdictBadge status={status} />
           <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 break-words">
@@ -104,16 +92,28 @@ export function VerifyContent() {
         </div>
 
         <Card>
-          <CardHeader>
-            <CardTitle>Product Information</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>Product Information</CardTitle></CardHeader>
           <CardContent className="space-y-2">
-            {Object.entries(product.attributes || {}).map(([key, value]) => (
-              <div key={key} className="flex flex-col gap-1 sm:flex-row sm:justify-between text-sm">
-                <span className="text-slate-500 capitalize">{key}:</span>
-                <span className="font-medium">{value as string}</span>
-              </div>
-            ))}
+            {Object.entries(product.attributes || {}).map(([key, value]) => {
+              const displayValue =
+                typeof value === "object" && value !== null
+                  ? JSON.stringify(value)
+                  : String(value);
+              return (
+                <div
+                  key={key}
+                  className="flex flex-col gap-1 sm:flex-row sm:justify-between text-sm"
+                >
+                  <span className="text-slate-500 capitalize">{key}:</span>
+                  <span
+                    className="font-medium break-words sm:truncate sm:ml-2"
+                    title={displayValue}
+                  >
+                    {displayValue}
+                  </span>
+                </div>
+              );
+            })}
             <div className="flex items-center justify-between text-sm pt-2 border-t">
               <span className="text-slate-500">Scans last hour:</span>
               <span className="font-medium flex items-center gap-1">
@@ -123,27 +123,19 @@ export function VerifyContent() {
           </CardContent>
         </Card>
 
-        {chain_verified && (
-          <Card>
-            <CardHeader>
-              <CardTitle>Blockchain Verification</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <HashCompare
-                stored={product.data_hash}
-                onChain={product.on_chain_hash || "Loading..."}
-                matches={status !== "TAMPERED"}
-              />
-            </CardContent>
-          </Card>
-        )}
+        <Card>
+          <CardHeader><CardTitle>Blockchain Verification</CardTitle></CardHeader>
+          <CardContent>
+            <HashCompare
+              stored={product.data_hash}
+              onChain={product.on_chain_hash}
+            />
+          </CardContent>
+        </Card>
 
-        {/* Custody History */}
         {history && history.length > 0 && (
           <Card>
-            <CardHeader>
-              <CardTitle>Product Journey</CardTitle>
-            </CardHeader>
+            <CardHeader><CardTitle>Product Journey</CardTitle></CardHeader>
             <CardContent>
               <div className="relative border-l-2 border-slate-200 ml-3 space-y-6 pl-6 py-2">
                 {history.map((event: CustodyEvent) => (
@@ -179,8 +171,7 @@ export function VerifyContent() {
                       )}
                       {event.notes && (
                         <p className="text-xs text-slate-500 italic mt-1 flex items-center gap-1">
-                          <FileText className="h-3 w-3" /> &quot;{event.notes}
-                          &quot;
+                          <FileText className="h-3 w-3" /> &quot;{event.notes}&quot;
                         </p>
                       )}
                     </div>
@@ -193,22 +184,14 @@ export function VerifyContent() {
 
         {flags && flags.length > 0 && (
           <Card className="border-amber-200 bg-amber-50">
-            <CardHeader>
-              <CardTitle className="text-amber-900 flex items-center gap-2">
-                <AlertTriangle className="h-5 w-5" /> Security Flags
-              </CardTitle>
-            </CardHeader>
+            <CardHeader><CardTitle className="text-amber-900 flex items-center gap-2"><AlertTriangle className="h-5 w-5" /> Security Flags</CardTitle></CardHeader>
             <CardContent className="space-y-3">
               {flags.map((flag: string) => (
                 <div key={flag} className="flex gap-3 text-sm">
                   <Info className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
                   <div>
-                    <p className="font-bold text-amber-900">
-                      {flag.replace(/_/g, " ")}
-                    </p>
-                    <p className="text-amber-800">
-                      {FLAG_DESCRIPTIONS[flag] || "Anomaly detected."}
-                    </p>
+                    <p className="font-bold text-amber-900">{flag.replace(/_/g, ' ')}</p>
+                    <p className="text-amber-800">{FLAG_DESCRIPTIONS[flag] || "Anomaly detected."}</p>
                   </div>
                 </div>
               ))}
