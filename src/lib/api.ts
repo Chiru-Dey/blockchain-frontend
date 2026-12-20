@@ -2,6 +2,7 @@ import { Product, CustodyEvent, VerifyResult, PaginatedResponse } from "./types"
 export type User = { id: string; username: string; role: string };
 
 const BASE = process.env.NEXT_PUBLIC_API_URL!;
+const REQUEST_TIMEOUT_MS = 60_000;
 
 export class ApiError extends Error {
   constructor(
@@ -18,6 +19,25 @@ export class AuthError extends Error {
   }
 }
 
+async function fetchWithTimeout(
+  input: string,
+  init: RequestInit = {},
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new ApiError(408, "Request timed out");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
@@ -29,7 +49,7 @@ async function request<T>(
     if (t) headers.set("Authorization", `Bearer ${t}`);
   }
 
-  const res = await fetch(`${BASE}${path}`, { ...init, headers });
+  const res = await fetchWithTimeout(`${BASE}${path}`, { ...init, headers });
 
   if (!res.ok) {
     let detail = res.statusText;
@@ -105,7 +125,7 @@ export const api = {
 
   // QR returns a blob (image), not JSON
   getQrBlob: async (id: string): Promise<string> => {
-    const res = await fetch(`${BASE}/products/${id}/qr`, {
+    const res = await fetchWithTimeout(`${BASE}/products/${id}/qr`, {
       headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
     });
     if (!res.ok) throw new Error("Failed to fetch QR");

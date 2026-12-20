@@ -1,15 +1,17 @@
 import { Suspense } from "react";
 import { VerifyContent } from "./content";
-import { Loader2 } from "lucide-react";
+import { LoadingState } from "@/components/loading-state";
 
 export const instant = false;
 
 export default function VerifyPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-      </div>
+      <LoadingState
+        label="Verifying product..."
+        className="min-h-screen bg-slate-50"
+        iconClassName="h-7 w-7"
+      />
     }>
       <VerifyContent />
     </Suspense>

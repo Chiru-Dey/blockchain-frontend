@@ -37,10 +37,9 @@ export function CustodyTimeline({ events, isFetching }: CustodyTimelineProps) {
                 <Clock className="h-5 w-5 text-yellow-600 bg-white rounded-full animate-pulse" />
               )}
             </div>
-
-            <div className="bg-white p-3 rounded-lg border shadow-sm">
-              <div className="flex justify-between items-start mb-1">
-                <div>
+            <div className="bg-white p-3 rounded-lg border shadow-sm min-w-0">
+              <div className="flex flex-col gap-2 sm:flex-row sm:justify-between sm:items-start mb-1">
+                <div className="min-w-0">
                   <span className="font-bold text-sm">{event.action}</span>
                   <span className="text-xs text-muted-foreground ml-2">
                     by {event.actor_role}
@@ -54,10 +53,12 @@ export function CustodyTimeline({ events, isFetching }: CustodyTimelineProps) {
                 </Badge>
               </div>
               {event.location && (
-                <p className="text-xs text-slate-600">📍 {event.location}</p>
+                <p className="text-xs text-slate-600 break-words">
+                  📍 {event.location}
+                </p>
               )}
               {event.notes && (
-                <p className="text-xs text-slate-500 italic mt-1">
+                <p className="text-xs text-slate-500 italic mt-1 break-words">
                   &quot;{event.notes}&quot;
                 </p>
               )}

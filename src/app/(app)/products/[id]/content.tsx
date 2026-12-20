@@ -7,13 +7,13 @@ import { useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { 
-  Loader2, 
-  ExternalLink, 
-  CheckCircle2, 
-  AlertCircle, 
-  Clock, 
-  PackageCheck, 
+import {
+  Loader2,
+  ExternalLink,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  PackageCheck,
   Lock,
   ChevronLeft,
   ChevronRight
@@ -24,6 +24,7 @@ import { useAuth } from "@/lib/auth-context";
 import { CustodyEvent } from "@/lib/types";
 import Image from "next/image";
 import { toast } from "sonner";
+import { LoadingState } from "@/components/loading-state";
 
 const POLL_INTERVAL_MS = 5000;
 
@@ -37,18 +38,33 @@ export function ProductDetailContent() {
   const { user } = useAuth();
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
+  const [qrStatus, setQrStatus] = useState<
+    "idle" | "loading" | "ready" | "error"
+  >("idle");
+  const [qrAttempt, setQrAttempt] = useState(0);
+  const [receiving, setReceiving] = useState(false);
 
-  const { data: product, isLoading: productLoading } = useQuery({
+  const {
+    data: product,
+    isLoading: productLoading,
+    isFetching: productFetching,
+    isError: productError,
+    error: productErrorDetail,
+    refetch: refetchProduct,
+  } = useQuery({
     queryKey: ["product", id],
     queryFn: () => api.getProduct(id as string),
     refetchInterval: (query) =>
       query.state.data?.tx_status === "pending" ? POLL_INTERVAL_MS : false,
   });
 
-  const { 
-    data: historyResponse, 
-    isLoading: historyLoading, 
-    isFetching: historyFetching 
+  const {
+    data: historyResponse,
+    isLoading: historyLoading,
+    isFetching: historyFetching,
+    isError: historyError,
+    error: historyErrorDetail,
+    refetch: refetchHistory,
   } = useQuery({
     queryKey: ["history", id, historyPage],
     queryFn: () => api.history(id as string, historyPage, 50),
@@ -61,29 +77,124 @@ export function ProductDetailContent() {
   const hasMoreHistory = historyResponse?.has_more ?? false;
 
   useEffect(() => {
-    if (product?.id && product.tx_status === "confirmed") {
-      api.getQrBlob(product.id).then(setQrUrl).catch(() => {});
+    let active = true;
+    let objectUrl: string | null = null;
+
+    queueMicrotask(() => {
+      if (!active) return;
+      setQrUrl(null);
+      setQrStatus(
+        product?.id && product.tx_status === "confirmed"
+          ? "loading"
+          : "idle",
+      );
+    });
+
+    if (!product?.id || product.tx_status !== "confirmed") {
+      return () => {
+        active = false;
+      };
     }
-  }, [product?.id, product?.tx_status]);
+
+    api
+      .getQrBlob(product.id)
+      .then((url) => {
+        if (!active) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        objectUrl = url;
+        setQrUrl(url);
+        setQrStatus("ready");
+      })
+      .catch(() => {
+        if (active) setQrStatus("error");
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [product?.id, product?.tx_status, qrAttempt]);
 
   const handleReceive = async () => {
-    if (!product) return;
+    if (!product || !user || receiving) return;
+    setReceiving(true);
     try {
       await api.transfer({
         product_id: product.id,
         action: "RECEIVED",
-        to_party_id: user!.id,
+        to_party_id: user.id,
       });
       toast.success("Product marked as received!");
       queryClient.invalidateQueries({ queryKey: ["history", id] });
       queryClient.invalidateQueries({ queryKey: ["product", id] });
     } catch {
       toast.error("Failed to mark as received");
+    } finally {
+      setReceiving(false);
     }
   };
 
-  if (productLoading || historyLoading) return <div className="flex justify-center p-10"><Loader2 className="h-8 w-8 animate-spin" /></div>;
-  if (!product) return <div className="text-center p-10 text-red-500">Product not found</div>;
+  if (productLoading || historyLoading) {
+    return <LoadingState label="Loading product..." className="min-h-[50vh]" />;
+  }
+
+  if (productError || historyError) {
+    const error = productError ? productErrorDetail : historyErrorDetail;
+    return (
+      <div className="min-h-[50vh] flex items-center justify-center">
+        <Card className="w-full max-w-md">
+          <CardContent className="p-6 text-center space-y-3">
+            <AlertCircle className="h-8 w-8 text-destructive mx-auto" />
+            <h2 className="font-semibold">Could not load product data</h2>
+            <p className="text-sm text-muted-foreground">
+              {error instanceof Error ? error.message : "Please try again."}
+            </p>
+            <div className="flex flex-col gap-2 sm:flex-row sm:justify-center">
+              {productError && (
+                <Button
+                  type="button"
+                  disabled={productFetching}
+                  onClick={() => refetchProduct()}
+                >
+                  {productFetching ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Retrying product...
+                    </>
+                  ) : (
+                    "Retry product"
+                  )}
+                </Button>
+              )}
+              {historyError && (
+                <Button
+                  type="button"
+                  disabled={historyFetching}
+                  onClick={() => refetchHistory()}
+                >
+                  {historyFetching ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Retrying history...
+                    </>
+                  ) : (
+                    "Retry history"
+                  )}
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!product)
+    return (
+      <div className="text-center p-10 text-red-500">Product not found</div>
+    );
 
   // Step 2d: Decouple gating from pagination using backend-provided latest event
   const lastAction = product.last_action ?? (history.length ? history[history.length - 1].action : null);
@@ -92,7 +203,7 @@ export function ProductDetailContent() {
   const isProductAnchored = product.tx_status === "confirmed";
   const isLastActionConfirmed = !lastAction || lastTx === "confirmed";
   const isShippedToMe = lastAction === "SHIPPED" && product.owner_id === user?.id;
-  
+
   const canTransfer = 
     product.owner_id === user?.id && 
     isProductAnchored && 
@@ -109,38 +220,52 @@ export function ProductDetailContent() {
   const StatusIcon = currentStatus.icon;
 
   // Safe attribute renderer
-  const renderAttr = (v: unknown) => 
+  const renderAttr = (v: unknown) =>
     typeof v === "object" && v !== null ? JSON.stringify(v) : String(v);
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">{product.name}</h2>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <h2 className="text-xl sm:text-2xl font-bold tracking-tight break-words">
+            {product.name}
+          </h2>
           <p className="text-muted-foreground">{product.brand}</p>
         </div>
-        <div className={`flex items-center gap-2 px-3 py-1 rounded-full border text-sm font-medium ${currentStatus.color}`}>
+        <div
+          className={`w-fit flex items-center gap-2 px-3 py-1 rounded-full border text-sm font-medium ${currentStatus.color}`}>
           <StatusIcon className="h-4 w-4" />
           {currentStatus.text}
         </div>
       </div>
 
       {isShippedToMe && (
-        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex items-center justify-between">
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 className="font-bold text-blue-900">Action Required</h3>
             <p className="text-sm text-blue-700">
-              {lastTx === "pending" 
-                ? "Shipping transaction is pending on blockchain. Please wait..." 
+              {lastTx === "pending"
+                ? "Shipping transaction is pending on blockchain. Please wait..."
                 : "This product has been shipped to you. Please confirm receipt."}
             </p>
           </div>
-          <Button 
-            onClick={handleReceive} 
-            disabled={lastTx !== "confirmed"}
-            className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <PackageCheck className="mr-2 h-4 w-4" /> Mark as Received
+          <Button
+            onClick={handleReceive}
+            disabled={
+              lastTx !== "confirmed" || receiving
+            }
+            className="w-full sm:w-auto bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed">
+            {receiving ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Confirming...
+              </>
+            ) : (
+              <>
+                <PackageCheck className="mr-2 h-4 w-4" />
+                Mark as Received
+              </>
+            )}
           </Button>
         </div>
       )}
@@ -177,10 +302,33 @@ export function ProductDetailContent() {
           <CardHeader><CardTitle>QR Code</CardTitle></CardHeader>
           <CardContent className="flex flex-col items-center justify-center p-6">
             {isProductAnchored ? (
-              qrUrl ? (
-                <Image src={qrUrl} alt="Product QR" width={192} height={192} unoptimized className="border rounded-lg" />
+              qrStatus === "ready" && qrUrl ? (
+                <Image
+                  src={qrUrl}
+                  alt="Product QR"
+                  width={192}
+                  height={192}
+                  unoptimized
+                  className="border rounded-lg"
+                />
+              ) : qrStatus === "loading" ? (
+                <div className="w-48 h-48 bg-slate-100 rounded-lg flex items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin" />
+                </div>
               ) : (
-                <div className="w-48 h-48 bg-slate-100 rounded-lg flex items-center justify-center"><Loader2 className="h-6 w-6 animate-spin" /></div>
+                <div className="w-48 h-48 bg-red-50 border border-red-200 rounded-lg flex flex-col items-center justify-center p-4 text-center">
+                  <AlertCircle className="h-6 w-6 text-red-500 mb-2" />
+                  <p className="text-xs text-red-700">QR could not be loaded.</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    onClick={() => setQrAttempt((attempt) => attempt + 1)}
+                  >
+                    Try again
+                  </Button>
+                </div>
               )
             ) : (
               <div className="w-48 h-48 bg-slate-50 border-2 border-dashed border-slate-200 rounded-lg flex flex-col items-center justify-center text-slate-400">
@@ -210,7 +358,10 @@ export function ProductDetailContent() {
       <Card>
         <CardHeader><CardTitle>History</CardTitle></CardHeader>
         <CardContent>
-          <CustodyTimeline events={history} isFetching={historyFetching} />
+          <CustodyTimeline
+            events={history}
+            isFetching={historyFetching}
+          />
           {(hasMoreHistory || historyPage > 1) && (
             <div className="flex items-center justify-between mt-4 pt-4 border-t">
               <span className="text-sm text-slate-500">Page {historyPage}</span>
