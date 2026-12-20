@@ -48,6 +48,7 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
           ? "not-found"
           : "error",
       );
+      toast.error(err instanceof Error ? err.message : "Lookup failed");
     } finally {
       setLookingUp(false);
     }

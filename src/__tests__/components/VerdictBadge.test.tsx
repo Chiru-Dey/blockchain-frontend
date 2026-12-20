@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { screen, renderWithProviders } from "@/__tests__/utils/test-utils";
-import { VerdictBadge } from "@/components/verdict-badge";
+import { VerdictBadge, type VerdictBadgeProps } from "@/components/verdict-badge";
 
 describe("VerdictBadge", () => {
   it("renders GENUINE with emerald styling", () => {
@@ -32,7 +32,7 @@ describe("VerdictBadge", () => {
   });
 
   it("falls back to UNKNOWN styling for invalid status", () => {
-    const invalidStatus: any = "INVALID";
+    const invalidStatus = "INVALID" as VerdictBadgeProps["status"];
     renderWithProviders(<VerdictBadge status={invalidStatus} />);
 
     expect(screen.getByText("Verification Unavailable")).toBeInTheDocument();

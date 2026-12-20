@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { screen, renderWithProviders, within } from "@/__tests__/utils/test-utils";
+import { screen, renderWithProviders } from "@/__tests__/utils/test-utils";
 import { HashCompare } from "@/components/hash-compare";
 
 describe("HashCompare", () => {

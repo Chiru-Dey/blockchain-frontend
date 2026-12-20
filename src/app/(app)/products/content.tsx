@@ -34,6 +34,10 @@ export function ProductsContent() {
     queryKey: ["products", page],
     queryFn: () => api.listProducts(page, PAGE_SIZE),
     placeholderData: (previousData) => previousData,
+    // Refetch once every time you land on this page (navigate back from a
+    // product detail page). No continuous polling — just one fresh request
+    // per visit so statuses and newly shipped products are current.
+    staleTime: 0,
   });
 
   const products = response?.items ?? [];

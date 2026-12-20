@@ -1,6 +1,6 @@
 import { ShieldCheck, ShieldAlert, ShieldX, ShieldQuestion } from "lucide-react";
 
-interface VerdictBadgeProps {
+export interface VerdictBadgeProps {
   status: "GENUINE" | "TAMPERED" | "SUSPICIOUS" | "UNKNOWN";
 }
 

@@ -96,11 +96,11 @@ describe("ProductsPage", () => {
 
     await waitFor(() => {
       expect(screen.getByText(/Products/i)).toBeInTheDocument();
+      expect(screen.getByText("Paracetamol 500mg")).toBeInTheDocument();
+      expect(screen.getByText("Amoxicillin 250mg")).toBeInTheDocument();
+      expect(screen.getByText("Acme Pharma")).toBeInTheDocument();
+      expect(screen.getByText("MediCorp")).toBeInTheDocument();
     });
-    expect(screen.getByText("Paracetamol 500mg")).toBeInTheDocument();
-    expect(screen.getByText("Amoxicillin 250mg")).toBeInTheDocument();
-    expect(screen.getByText("Acme Pharma")).toBeInTheDocument();
-    expect(screen.getByText("MediCorp")).toBeInTheDocument();
   });
 
   it("shows status badges for each product", async () => {

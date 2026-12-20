@@ -11,12 +11,17 @@ import { TransferDialog } from "@/components/transfer-dialog";
 const mockLookup = vi.hoisted(() => vi.fn());
 const mockTransfer = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/api", () => ({
-  api: {
-    lookup: mockLookup,
-    transfer: mockTransfer,
-  },
-}));
+vi.mock("@/lib/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api")>();
+  return {
+    ...actual,
+    api: {
+      ...actual.api,
+      lookup: mockLookup,
+      transfer: mockTransfer,
+    },
+  };
+});
 
 const mockToast = vi.hoisted(() => ({
   success: vi.fn(),

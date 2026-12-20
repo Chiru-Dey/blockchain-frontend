@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { screen, renderWithProviders } from "@/__tests__/utils/test-utils";
 import { CustodyTimeline } from "@/components/custody-timeline";
 import type { CustodyEvent } from "@/lib/types";

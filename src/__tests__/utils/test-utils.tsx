@@ -1,5 +1,5 @@
 import { ReactNode } from "react";
-import { render, RenderOptions } from "@testing-library/react";
+import { RenderOptions } from "@testing-library/react";
 import { renderWithProviders } from "./render-with-providers";
 
 // Re-export shared mock factories so test files can import from one path

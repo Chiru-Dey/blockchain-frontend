@@ -5,7 +5,7 @@ import { api, ApiError, AuthError } from "@/lib/api";
 const originalFetch = global.fetch;
 
 // Reference to the current fetch mock, set by mockFetch()
-let mockFetchFn: any;
+let mockFetchFn: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   localStorage.clear();

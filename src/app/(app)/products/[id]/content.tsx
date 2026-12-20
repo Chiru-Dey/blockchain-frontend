@@ -21,16 +21,11 @@ import {
 import { TransferDialog } from "@/components/transfer-dialog";
 import { CustodyTimeline } from "@/components/custody-timeline";
 import { useAuth } from "@/lib/auth-context";
-import { CustodyEvent } from "@/lib/types";
 import Image from "next/image";
 import { toast } from "sonner";
 import { LoadingState } from "@/components/loading-state";
 
 const POLL_INTERVAL_MS = 5000;
-
-function hasPending(events: CustodyEvent[] | undefined): boolean {
-  return events?.some((e) => e.tx_status === "pending") ?? false;
-}
 
 export function ProductDetailContent() {
   const { id } = useParams();
@@ -54,8 +49,16 @@ export function ProductDetailContent() {
   } = useQuery({
     queryKey: ["product", id],
     queryFn: () => api.getProduct(id as string),
-    refetchInterval: (query) =>
-      query.state.data?.tx_status === "pending" ? POLL_INTERVAL_MS : false,
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data) return false;
+      // Distractionless background polling: only while the product itself is
+      // anchoring, OR while the latest custody transaction (shipping/receiving)
+      // is still pending on-chain. Stops automatically once both are confirmed.
+      return data.tx_status === "pending" || data.last_tx_status === "pending"
+        ? POLL_INTERVAL_MS
+        : false;
+    },
   });
 
   const {
@@ -68,9 +71,16 @@ export function ProductDetailContent() {
   } = useQuery({
     queryKey: ["history", id, historyPage],
     queryFn: () => api.history(id as string, historyPage, 50),
-    refetchInterval: (query) =>
-      hasPending(query.state.data?.items) ? POLL_INTERVAL_MS : false,
     placeholderData: (previousData) => previousData,
+    // Distractionless background polling: only while any custody event is
+    // still pending on-chain. Stops automatically once all confirmed — so
+    // the custody timeline UI updates without a manual refresh.
+    refetchInterval: (query) => {
+      const data = query.state.data;
+      if (!data?.items?.length) return false;
+      const hasPending = data.items.some((e) => e.tx_status === "pending");
+      return hasPending ? POLL_INTERVAL_MS : false;
+    },
   });
 
   const history = historyResponse?.items ?? [];
@@ -196,9 +206,13 @@ export function ProductDetailContent() {
       <div className="text-center p-10 text-red-500">Product not found</div>
     );
 
-  // Step 2d: Decouple gating from pagination using backend-provided latest event
-  const lastAction = product.last_action ?? (history.length ? history[history.length - 1].action : null);
-  const lastTx = product.last_tx_status ?? (history.length ? history[history.length - 1].tx_status : null);
+  // Step 2d: History is the source of truth for the latest custody action.
+  // product.last_action / last_tx_status are denormalized caches that may be stale
+  // (e.g., still showing "SHIPPED" after a RECEIVED was confirmed). Prefer the
+  // latest history event, falling back to product fields only when history is empty.
+  const latestEvent = history.length > 0 ? history[history.length - 1] : null;
+  const lastAction = latestEvent?.action ?? product.last_action ?? null;
+  const lastTx = latestEvent?.tx_status ?? product.last_tx_status ?? null;
 
   const isProductAnchored = product.tx_status === "confirmed";
   const isLastActionConfirmed = !lastAction || lastTx === "confirmed";
