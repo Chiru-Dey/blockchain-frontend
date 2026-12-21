@@ -1,6 +1,12 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  useCallback,
+} from "react";
 import { useRouter } from "next/navigation";
 import { api, type User } from "./api";
 
@@ -19,55 +25,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
-  // Effect 1: Restore session on mount
+  // Restore session using the httpOnly cookie.
   useEffect(() => {
     let mounted = true;
 
     async function init() {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        if (mounted) setIsLoading(false);
-        return;
-      }
       try {
         const me = await api.me();
         if (mounted) setUser(me);
       } catch {
-        localStorage.removeItem("token");
+        if (mounted) setUser(null);
       } finally {
         if (mounted) setIsLoading(false);
       }
     }
 
     init();
-    return () => { mounted = false; };
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
-  // Effect 2: Handle 401s from api.ts — redirects to login when session expires
+  // Handle expired sessions.
   useEffect(() => {
     const handleUnauthorized = () => {
       setUser(null);
       router.push("/login");
     };
+
     window.addEventListener("auth:unauthorized", handleUnauthorized);
-    return () => window.removeEventListener("auth:unauthorized", handleUnauthorized);
+
+    return () =>
+      window.removeEventListener("auth:unauthorized", handleUnauthorized);
   }, [router]);
 
   const login = useCallback(async (username: string, password: string) => {
-    const data = await api.login(username, password);
-    localStorage.setItem("token", data.access_token);
-    const me = await api.me();
-    setUser(me);
+    const loggedInUser = await api.login(username, password);
+    setUser(loggedInUser);
   }, []);
 
-  const register = useCallback(async (username: string, password: string, role: string) => {
-    await api.register({ username, password, role });
-  }, []);
+  const register = useCallback(
+    async (username: string, password: string, role: string) => {
+      await api.register({ username, password, role });
+    },
+    [],
+  );
 
   const logout = useCallback(() => {
-    localStorage.removeItem("token");
-    setUser(null);
-    router.push("/login");
+    void api.logout().catch(() => {
+      // Clear the local UI session even if the server request fails.
+    }).finally(() => {
+      setUser(null);
+      router.push("/login");
+    });
   }, [router]);
 
   return (
@@ -79,6 +90,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 export const useAuth = () => {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
+
+  if (!ctx) {
+    throw new Error("useAuth must be used within AuthProvider");
+  }
+
   return ctx;
 };
