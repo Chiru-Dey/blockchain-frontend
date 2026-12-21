@@ -21,6 +21,10 @@ const nextConfig: NextConfig = {
     ];
   },
   async headers() {
+    // React dev mode requires eval() for debugging features (e.g. callstack
+    // reconstruction). Allow unsafe-eval only in development; production builds
+    // do not use eval and keep the stricter policy.
+    const isDev = process.env.NODE_ENV === "development";
     return [
       {
         source: "/:path*",
@@ -29,7 +33,7 @@ const nextConfig: NextConfig = {
             key: "Content-Security-Policy",
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline'",
+              `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}`,
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob:",
               "connect-src 'self' https://blockchain-api-pgiv.onrender.com https://sepolia.etherscan.io",
