@@ -46,7 +46,7 @@ async function fetchWithTimeout(
   const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await fetch(input, { ...init, signal: controller.signal, credentials: "include" });
   } catch (error) {
     if (controller.signal.aborted) {
       throw new ApiError(408, "Request timed out");
@@ -63,10 +63,9 @@ async function request<T>(
   auth = true,
 ): Promise<T> {
   const headers = new Headers(init.headers);
-  if (auth) {
-    const t = localStorage.getItem("token");
-    if (t) headers.set("Authorization", `Bearer ${t}`);
-  }
+  // Note: the JWT is sent via httpOnly cookie (credentials: "include" above),
+  // never via JavaScript-readable localStorage or an Authorization header.
+  // This prevents XSS theft of the token.
 
   const res = await fetchWithTimeout(`${BASE}${path}`, { ...init, headers });
 
@@ -76,7 +75,6 @@ async function request<T>(
       detail = (await res.json()).detail ?? detail;
     } catch {}
     if (res.status === 401 && auth) {
-      localStorage.removeItem("token");
       // Signal auth context to handle redirect — keeps api.ts navigation-free
       window.dispatchEvent(new CustomEvent("auth:unauthorized"));
       throw new AuthError();
@@ -122,7 +120,7 @@ export const api = {
       false,
     ),
   login: (username: string, password: string) =>
-    request<{ access_token: string }>(
+    request<User>(
       "/auth/login",
       {
         method: "POST",
@@ -157,16 +155,15 @@ export const api = {
     }),
   getProduct: (id: string) => request<Product>(`/products/${id}`),
 
-  // QR returns a blob (image), not JSON
+  // QR returns a blob (image), not JSON. Auth cookie is sent automatically
+  // via credentials: "include" in fetchWithTimeout.
   getQrBlob: async (id: string): Promise<string> => {
-    const token = localStorage.getItem("token");
     const res = await fetchWithTimeout(`${BASE}/products/${id}/qr`, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: {},
     });
 
     if (!res.ok) {
       if (res.status === 401) {
-        localStorage.removeItem("token");
         window.dispatchEvent(new CustomEvent("auth:unauthorized"));
         throw new AuthError();
       }

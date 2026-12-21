@@ -8,13 +8,11 @@ const originalFetch = global.fetch;
 let mockFetchFn: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  localStorage.clear();
   vi.restoreAllMocks();
 });
 
 afterEach(() => {
   global.fetch = originalFetch;
-  localStorage.clear();
 });
 
 function mockFetch(response: unknown, status = 200, ok = true) {
@@ -35,29 +33,33 @@ function mockFetch(response: unknown, status = 200, ok = true) {
 
 describe("api module", () => {
   describe("health", () => {
-    it("calls /health without auth header", async () => {
+    it("calls /health without auth", async () => {
       mockFetch({ status: "ok", database: true });
       await api.health();
       expect(mockFetchFn).toHaveBeenCalledWith(
         expect.stringContaining("/health"),
         expect.objectContaining({ headers: expect.any(Headers) }),
       );
-      // No Authorization header for health
+      // Uses credentials: "include" for cookie-based auth
       const init = mockFetchFn.mock.calls[0]?.[1];
+      expect(init?.credentials).toBe("include");
+      // No Authorization header for health
       expect(init?.headers).not.toHaveProperty("authorization");
       expect(init?.headers).not.toHaveProperty("Authorization");
     });
   });
 
   describe("login", () => {
-    it("posts form-encoded credentials and returns token", async () => {
-      mockFetch({ access_token: "abc-123" });
+    it("posts form-encoded credentials and returns user (token in httpOnly cookie)", async () => {
+      mockFetch({ id: "u1", username: "alice", role: "manufacturer" });
 
       const data = await api.login("alice", "password");
-      expect(data.access_token).toBe("abc-123");
+      expect(data.username).toBe("alice");
+      expect(data.role).toBe("manufacturer");
 
       const init = mockFetchFn.mock.calls[0]?.[1];
       expect(init?.method).toBe("POST");
+      expect(init?.credentials).toBe("include");
       expect(init?.headers?.get("Content-Type")).toBe("application/x-www-form-urlencoded");
       const body = init?.body as string;
       expect(body).toContain("username=alice");
@@ -79,22 +81,13 @@ describe("api module", () => {
   });
 
   describe("me", () => {
-    it("includes Authorization header when token exists", async () => {
-      localStorage.setItem("token", "test-token-123");
+    it("sends credentials (cookie) but no Authorization header", async () => {
       mockFetch({ id: "u1", username: "alice", role: "manufacturer" });
 
       await api.me();
 
       const init = mockFetchFn.mock.calls[0]?.[1];
-      expect(init?.headers?.get("Authorization")).toBe("Bearer test-token-123");
-    });
-
-    it("does not include Authorization when no token", async () => {
-      mockFetch({ id: "u1", username: "alice", role: "customer" });
-
-      await api.me();
-
-      const init = mockFetchFn.mock.calls[0]?.[1];
+      expect(init?.credentials).toBe("include");
       expect(init?.headers?.get("Authorization")).toBeNull();
     });
   });
@@ -212,13 +205,10 @@ describe("api module", () => {
       } as unknown as Response;
       vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(mockRes)));
 
-      localStorage.setItem("token", "expired-token");
-
       await expect(api.me()).rejects.toBeInstanceOf(AuthError);
       expect(dispatchSpy).toHaveBeenCalledWith(
         expect.any(CustomEvent),
       );
-      expect(localStorage.getItem("token")).toBeNull();
     });
   });
 

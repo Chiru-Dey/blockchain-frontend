@@ -19,21 +19,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
-  // Effect 1: Restore session on mount
+  // Effect 1: Restore session on mount.
+  // The JWT lives in an httpOnly cookie (inaccessible to JS), so we simply
+  // call /me — the browser sends the cookie automatically.
   useEffect(() => {
     let mounted = true;
 
     async function init() {
-      const token = localStorage.getItem("token");
-      if (!token) {
-        if (mounted) setIsLoading(false);
-        return;
-      }
       try {
         const me = await api.me();
         if (mounted) setUser(me);
       } catch {
-        localStorage.removeItem("token");
+        // No valid session — cookie absent or expired.
       } finally {
         if (mounted) setIsLoading(false);
       }
@@ -54,9 +51,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [router]);
 
   const login = useCallback(async (username: string, password: string) => {
-    const data = await api.login(username, password);
+    await api.login(username, password);
     const me = await api.me();
-    localStorage.setItem("token", data.access_token);
     setUser(me);
   }, []);
 
@@ -70,7 +66,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Best-effort: even if the revocation call fails, clear local session.
     }
-    localStorage.removeItem("token");
     setUser(null);
     router.push("/login");
   }, [router]);

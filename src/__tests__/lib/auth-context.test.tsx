@@ -21,25 +21,6 @@ vi.mock("next/navigation", () => ({
   useRouter: vi.fn(() => ({ push: mockPush })),
 }));
 
-// Mock localStorage
-const localStorageMock = (() => {
-  let store: Record<string, string> = {};
-  return {
-    getItem: vi.fn((key: string) => store[key] ?? null),
-    setItem: vi.fn((key: string, value: string) => {
-      store[key] = value;
-    }),
-    removeItem: vi.fn((key: string) => {
-      delete store[key];
-    }),
-    clear: vi.fn(() => {
-      store = {};
-    }),
-  };
-})();
-
-Object.defineProperty(window, "localStorage", { value: localStorageMock });
-
 // Test wrapper component
 function TestComponent() {
   const { user, isLoading, login, logout } = useAuth();
@@ -74,7 +55,6 @@ function renderAuth() {
 describe("AuthContext", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    localStorageMock.clear();
     mockMe.mockClear();
     mockLogin.mockClear();
     mockPush.mockClear();
@@ -84,9 +64,8 @@ describe("AuthContext", () => {
     vi.restoreAllMocks();
   });
 
-  it("restores session from localStorage on mount", async () => {
+  it("restores session from httpOnly cookie on mount", async () => {
     const userData = { id: "u1", username: "alice", role: "manufacturer" };
-    localStorageMock.setItem("token", "valid-token");
     mockMe.mockResolvedValue(userData);
 
     renderAuth();
@@ -98,8 +77,7 @@ describe("AuthContext", () => {
     expect(screen.queryByTestId("loading")).not.toBeInTheDocument();
   });
 
-  it("clears token and shows login when token is invalid", async () => {
-    localStorageMock.setItem("token", "invalid-token");
+  it("clears session and shows login when cookie is invalid", async () => {
     mockMe.mockRejectedValue(new Error("Unauthorized"));
 
     renderAuth();
@@ -107,11 +85,10 @@ describe("AuthContext", () => {
     await waitFor(() => {
       expect(screen.getByTestId("login")).toBeInTheDocument();
     });
-    expect(localStorageMock.getItem("token")).toBeNull();
+    expect(screen.queryByTestId("loading")).not.toBeInTheDocument();
   });
 
   it("shows loading state while restoring session", async () => {
-    localStorageMock.setItem("token", "valid-token");
     // Delayed resolution to test loading state
     const delayedPromise = new Promise((resolve) => {
       setTimeout(() => resolve({ id: "u1", username: "alice", role: "manufacturer" }), 50);
@@ -128,10 +105,9 @@ describe("AuthContext", () => {
     });
   });
 
-  it("logs in successfully and stores token", async () => {
-    const tokenData = { access_token: "token-123" };
+  it("logs in successfully (token stored in httpOnly cookie, not JS-accessible)", async () => {
     const userData = { id: "u1", username: "alice", role: "manufacturer" };
-    mockLogin.mockResolvedValue(tokenData);
+    mockLogin.mockResolvedValue(userData);
     mockMe.mockResolvedValue(userData);
 
     renderAuth();
@@ -142,17 +118,13 @@ describe("AuthContext", () => {
       expect(mockLogin).toHaveBeenCalledWith("alice", "password");
     });
     await waitFor(() => {
-      expect(localStorageMock.getItem("token")).toBe("token-123");
-    });
-    await waitFor(() => {
       expect(screen.getByTestId("username")).toHaveTextContent("alice");
     });
   });
 
-  it("logs out and clears token", async () => {
+  it("logs out and clears session", async () => {
     const userData = { id: "u1", username: "alice", role: "manufacturer" };
     mockMe.mockResolvedValue(userData);
-    localStorageMock.setItem("token", "valid-token");
 
     renderAuth();
 
@@ -163,7 +135,7 @@ describe("AuthContext", () => {
     fireEvent.click(screen.getByTestId("logout"));
 
     await waitFor(() => {
-      expect(localStorageMock.getItem("token")).toBeNull();
+      expect(screen.getByTestId("login")).toBeInTheDocument();
     });
     expect(mockPush).toHaveBeenCalledWith("/login");
   });
@@ -171,7 +143,6 @@ describe("AuthContext", () => {
   it("redirects to login on 401 from api", async () => {
     const userData = { id: "u1", username: "alice", role: "manufacturer" };
     mockMe.mockResolvedValue(userData);
-    localStorageMock.setItem("token", "valid-token");
 
     renderAuth();
 
