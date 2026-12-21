@@ -1,12 +1,10 @@
 import { test, expect, request, Page } from "@playwright/test";
 
-const API_BASE = "https://blockchain-api-pgiv.onrender.com";
+const API_BASE = "http://localhost:8085";
 const PASSWORD = "SecurePass123!";
 
-// Backend enforces 3 registrations/minute and 5 logins/minute per IP (slowapi).
-// Space out state-changing auth calls to avoid colliding with other e2e files
-// that share the same egress IP.
-const AUTH_INTERVAL_MS = 25_000;
+// No rate limiting on local backend.
+const AUTH_INTERVAL_MS = 0;
 
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
@@ -76,6 +74,17 @@ test.describe("ChainVerify Full Flow E2E (live Render backend)", () => {
   test.setTimeout(300000);
 
   test("register + login → dashboard — full browser auth flow", async ({ page }) => {
+    // Capture diagnostics for debugging login failures
+    const jsErrors: string[] = [];
+    const failedRequests: string[] = [];
+    page.on("pageerror", (err) => jsErrors.push(err.message));
+    page.on("requestfailed", (req) => failedRequests.push(`${req.method()} ${req.url()}`));
+    page.on("response", (res) => {
+      if (res.url().includes("/auth/") && !res.ok()) {
+        failedRequests.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
     const username = `e2e_user_${Date.now().toString(36)}`;
 
     // --- Step 1: Register via direct API ---
@@ -96,6 +105,14 @@ test.describe("ChainVerify Full Flow E2E (live Render backend)", () => {
 
     // --- Step 2: Browser-based login ---
     await loginWithRetry(page, username, PASSWORD);
+
+    // Log diagnostics if we got here
+    if (jsErrors.length > 0) {
+      console.log(`[${username}] JS ERRORS:`, jsErrors);
+    }
+    if (failedRequests.length > 0) {
+      console.log(`[${username}] FAILED REQUESTS:`, failedRequests);
+    }
 
     await expect(page.locator("text=Welcome back")).toBeVisible({ timeout: 5000 });
     await expect(
@@ -141,6 +158,17 @@ test.describe("ChainVerify Full Flow E2E (live Render backend)", () => {
   });
 
   test("create product + verify via browser after login", async ({ page }) => {
+    // Capture diagnostics for debugging login failures
+    const jsErrors: string[] = [];
+    const failedRequests: string[] = [];
+    page.on("pageerror", (err) => jsErrors.push(err.message));
+    page.on("requestfailed", (req) => failedRequests.push(`${req.method()} ${req.url()}`));
+    page.on("response", (res) => {
+      if (res.url().includes("/auth/") && !res.ok()) {
+        failedRequests.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
     const username = `e2e_user_${Date.now().toString(36)}`;
 
     // Register via API first
@@ -161,6 +189,14 @@ test.describe("ChainVerify Full Flow E2E (live Render backend)", () => {
 
     // Login in browser
     await loginWithRetry(page, username, PASSWORD);
+
+    // Log diagnostics if we got here
+    if (jsErrors.length > 0) {
+      console.log(`[${username}] JS ERRORS:`, jsErrors);
+    }
+    if (failedRequests.length > 0) {
+      console.log(`[${username}] FAILED REQUESTS:`, failedRequests);
+    }
 
     // Create product
     await page.getByRole("button", { name: /Create New Product/i }).click();

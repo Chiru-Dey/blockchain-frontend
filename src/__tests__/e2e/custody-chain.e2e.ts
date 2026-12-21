@@ -21,15 +21,13 @@ import { test, expect, APIRequestContext, BrowserContext, Page } from "@playwrig
  *     so this test is intentionally slow (it hits a live Sepolia-backed Render API).
  */
 
-const API_BASE = "https://blockchain-api-pgiv.onrender.com";
+const API_BASE = "http://localhost:8085";
 const PASSWORD = "SecurePass123!";
 
 type Creds = { username: string; password: string; role: string };
 
-// Backend enforces 3 registrations/minute and 5 logins/minute per IP (slowapi).
-// Space out auth calls ~25s apart so multiple registrations/logins stay under
-// the rolling 60s window, even when other e2e files share the same egress IP.
-const AUTH_INTERVAL_MS = 25_000;
+// No rate limiting on local backend.
+const AUTH_INTERVAL_MS = 0;
 
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
