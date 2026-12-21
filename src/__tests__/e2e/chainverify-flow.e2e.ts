@@ -6,6 +6,14 @@ const USERNAME = `e2e_user_${uniqueSuffix}`;
 const PASSWORD = "SecurePass123!";
 const PRODUCT_NAME = `E2E Test Product ${uniqueSuffix}`;
 
+// Backend enforces 3 registrations/minute per IP. Space out registrations across
+// tests in this file to avoid colliding with other e2e files sharing the same IP.
+const REGISTER_INTERVAL_MS = 25_000;
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 test.describe("ChainVerify Full Flow E2E (live Render backend)", () => {
   test("register + login → dashboard — full browser auth flow", async ({ page }) => {
     // --- Step 1: Register via direct API (browser can't POST form to cross-origin backend yet) ---
@@ -15,6 +23,9 @@ test.describe("ChainVerify Full Flow E2E (live Render backend)", () => {
     });
     expect(regRes.status()).toBe(201);
     await apiContext.dispose();
+
+    // Space out registrations to avoid hitting the 3/minute backend rate limit.
+    await sleep(REGISTER_INTERVAL_MS);
 
     // --- Step 2: Browser-based login (validates CORS fix on Render) ---
     await page.goto("/login");

@@ -26,6 +26,14 @@ const PASSWORD = "SecurePass123!";
 
 type Creds = { username: string; password: string; role: string };
 
+// Backend enforces 3 registrations/minute per IP (slowapi). Space registrations
+// ~25s apart so 5 registrations stay under the rolling 60s window.
+const REGISTER_INTERVAL_MS = 25_000;
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 const ROLES: string[] = [
   "manufacturer",
   "distributor",
@@ -169,6 +177,10 @@ test.describe("Custody chain E2E (live browser)", () => {
       const users: Creds[] = [];
       for (const role of ROLES) {
         users.push(await registerUser(apiContext, role));
+        // Space out registrations to avoid hitting the 3/minute backend rate limit.
+        if (role !== ROLES[ROLES.length - 1]) {
+          await sleep(REGISTER_INTERVAL_MS);
+        }
       }
 
       const [mfg, distributor, wholesaler, retailer, customer] = users;
