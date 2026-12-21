@@ -21,17 +21,46 @@ import { test, expect, APIRequestContext, BrowserContext, Page } from "@playwrig
  *     so this test is intentionally slow (it hits a live Sepolia-backed Render API).
  */
 
-const API_BASE = "https://blockchain-api-pgiv.onrender.com";
+const API_BASE = "http://localhost:8085";
 const PASSWORD = "SecurePass123!";
 
 type Creds = { username: string; password: string; role: string };
 
-// Backend enforces 3 registrations/minute per IP (slowapi). Space registrations
-// ~25s apart so 5 registrations stay under the rolling 60s window.
-const REGISTER_INTERVAL_MS = 25_000;
+// No rate limiting on local backend.
+const AUTH_INTERVAL_MS = 0;
 
 async function sleep(ms: number): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Retry an auth API call when the backend rate-limits (429) or resets
+ * the connection (ECONNRESET). Uses exponential backoff.
+ */
+async function retryAuthApiCall<T>(
+  fn: () => Promise<T>,
+  { maxRetries = 5 }: { maxRetries?: number } = {},
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      const isRateLimited =
+        message.includes("429") ||
+        message.includes("Too Many Requests") ||
+        message.includes("ECONNRESET");
+      if (!isRateLimited || attempt === maxRetries - 1) throw err;
+      const delay = AUTH_INTERVAL_MS * (attempt + 1);
+      console.log(
+        `Auth rate limited, retrying in ${delay / 1000}s (attempt ${attempt + 1}/${maxRetries})`,
+      );
+      await sleep(delay);
+    }
+  }
+  throw lastError;
 }
 
 const ROLES: string[] = [
@@ -45,11 +74,16 @@ const ROLES: string[] = [
 async function registerUser(apiContext: APIRequestContext, role: string): Promise<Creds> {
   const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const username = `e2e_${role}_${suffix}`;
-  const res = await apiContext.post(`${API_BASE}/auth/register`, {
-    data: { username, password: PASSWORD, role },
+  return retryAuthApiCall(async () => {
+    const res = await apiContext.post(`${API_BASE}/auth/register`, {
+      data: { username, password: PASSWORD, role },
+    });
+    if (res.status() !== 201) {
+      const text = await res.text();
+      throw new Error(`Registration failed: ${res.status()} ${text}`);
+    }
+    return { username, password: PASSWORD, role };
   });
-  expect(res.status()).toBe(201);
-  return { username, password: PASSWORD, role };
 }
 
 async function login(context: BrowserContext, creds: Creds): Promise<Page> {
@@ -177,9 +211,8 @@ test.describe("Custody chain E2E (live browser)", () => {
       const users: Creds[] = [];
       for (const role of ROLES) {
         users.push(await registerUser(apiContext, role));
-        // Space out registrations to avoid hitting the 3/minute backend rate limit.
         if (role !== ROLES[ROLES.length - 1]) {
-          await sleep(REGISTER_INTERVAL_MS);
+          await sleep(AUTH_INTERVAL_MS);
         }
       }
 
