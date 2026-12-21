@@ -1,8 +1,20 @@
 import { Product, CustodyEvent, VerifyResult, PaginatedResponse } from "./types";
 export type User = { id: string; username: string; role: string };
 
-const BASE = process.env.NEXT_PUBLIC_API_URL!;
 const REQUEST_TIMEOUT_MS = 60_000;
+
+// In development, route API calls through the Next.js rewrite proxy
+// (/api/* -> http://localhost:8085/*) so the browser only connects to the
+// same origin, which is allowed by CSP connect-src 'self'. In production,
+// call the backend directly via NEXT_PUBLIC_API_URL (e.g. the Render origin,
+// which is already in the CSP allowlist).
+const isDev = process.env.NODE_ENV === "development";
+const BASE = isDev ? "/api" : (process.env.NEXT_PUBLIC_API_URL ?? "");
+
+// Join a base URL and a path without producing a double slash.
+function joinUrl(base: string, path: string): string {
+  return `${base.endsWith("/") ? base.slice(0, -1) : base}${path}`;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -67,7 +79,10 @@ async function request<T>(
   // never via JavaScript-readable localStorage or an Authorization header.
   // This prevents XSS theft of the token.
 
-  const res = await fetchWithTimeout(`${BASE}${path}`, { ...init, headers });
+  const res = await fetchWithTimeout(joinUrl(BASE, path), {
+    ...init,
+    headers,
+  });
 
   if (!res.ok) {
     let detail = res.statusText;
@@ -158,7 +173,7 @@ export const api = {
   // QR returns a blob (image), not JSON. Auth cookie is sent automatically
   // via credentials: "include" in fetchWithTimeout.
   getQrBlob: async (id: string): Promise<string> => {
-    const res = await fetchWithTimeout(`${BASE}/products/${id}/qr`, {
+    const res = await fetchWithTimeout(joinUrl(BASE, `/products/${id}/qr`), {
       headers: {},
     });
 
