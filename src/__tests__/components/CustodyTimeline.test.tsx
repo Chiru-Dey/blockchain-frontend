@@ -7,9 +7,12 @@ const baseEvent: CustodyEvent = {
   id: "evt-1",
   product_id: "prod-1",
   action: "SHIPPED",
+  actor_id: "user-1",
   actor_role: "manufacturer",
   location: "Mumbai Warehouse",
   notes: "Shipped via FedEx",
+  event_hash: "0x" + "a".repeat(64),
+  tx_hash: "0x" + "b".repeat(64),
   tx_status: "confirmed",
   created_at: "2026-12-20T10:00:00Z",
 };

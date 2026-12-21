@@ -29,9 +29,12 @@ export interface CustodyEvent {
   id: string;
   product_id: string;
   action: string;
+  actor_id: string;
   actor_role: string;
   location: string | null;
   notes: string | null;
+  event_hash: string;
+  tx_hash: string | null;
   tx_status: string;
   created_at: string;
 }
