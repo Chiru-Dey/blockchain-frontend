@@ -105,10 +105,16 @@ export const api = {
       false,
     ),
   me: () => request<User>("/auth/me"),
-  lookup: (u: string) =>
-    request<{ id: string; username: string; role: string }>(
-      `/users/lookup?username=${encodeURIComponent(u)}`,
-    ),
+  lookup: async (u: string) => {
+    const users = await request<User[]>(`/users${buildQuery({ q: u })}`);
+    const match = users.find(
+      (user) => user.username.toLowerCase() === u.toLowerCase(),
+    );
+    if (!match) {
+      throw new ApiError(404, "No such user");
+    }
+    return match;
+  },
   listProducts: (page = 1, pageSize = 20) =>
     request<PaginatedResponse<Product>>(`/products${buildQuery({ page, page_size: pageSize })}`),
   createProduct: (b: {
