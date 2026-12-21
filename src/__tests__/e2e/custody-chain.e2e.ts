@@ -26,6 +26,45 @@ const PASSWORD = "SecurePass123!";
 
 type Creds = { username: string; password: string; role: string };
 
+// Backend enforces 3 registrations/minute and 5 logins/minute per IP (slowapi).
+// Space out auth calls ~25s apart so multiple registrations/logins stay under
+// the rolling 60s window, even when other e2e files share the same egress IP.
+const AUTH_INTERVAL_MS = 25_000;
+
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Retry an auth API call when the backend rate-limits (429) or resets
+ * the connection (ECONNRESET). Uses exponential backoff.
+ */
+async function retryAuthApiCall<T>(
+  fn: () => Promise<T>,
+  { maxRetries = 5 }: { maxRetries?: number } = {},
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      const message = err instanceof Error ? err.message : String(err);
+      const isRateLimited =
+        message.includes("429") ||
+        message.includes("Too Many Requests") ||
+        message.includes("ECONNRESET");
+      if (!isRateLimited || attempt === maxRetries - 1) throw err;
+      const delay = AUTH_INTERVAL_MS * (attempt + 1);
+      console.log(
+        `Auth rate limited, retrying in ${delay / 1000}s (attempt ${attempt + 1}/${maxRetries})`,
+      );
+      await sleep(delay);
+    }
+  }
+  throw lastError;
+}
+
 const ROLES: string[] = [
   "manufacturer",
   "distributor",
@@ -37,11 +76,16 @@ const ROLES: string[] = [
 async function registerUser(apiContext: APIRequestContext, role: string): Promise<Creds> {
   const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const username = `e2e_${role}_${suffix}`;
-  const res = await apiContext.post(`${API_BASE}/auth/register`, {
-    data: { username, password: PASSWORD, role },
+  return retryAuthApiCall(async () => {
+    const res = await apiContext.post(`${API_BASE}/auth/register`, {
+      data: { username, password: PASSWORD, role },
+    });
+    if (res.status() !== 201) {
+      const text = await res.text();
+      throw new Error(`Registration failed: ${res.status()} ${text}`);
+    }
+    return { username, password: PASSWORD, role };
   });
-  expect(res.status()).toBe(201);
-  return { username, password: PASSWORD, role };
 }
 
 async function login(context: BrowserContext, creds: Creds): Promise<Page> {
@@ -169,6 +213,9 @@ test.describe("Custody chain E2E (live browser)", () => {
       const users: Creds[] = [];
       for (const role of ROLES) {
         users.push(await registerUser(apiContext, role));
+        if (role !== ROLES[ROLES.length - 1]) {
+          await sleep(AUTH_INTERVAL_MS);
+        }
       }
 
       const [mfg, distributor, wholesaler, retailer, customer] = users;
