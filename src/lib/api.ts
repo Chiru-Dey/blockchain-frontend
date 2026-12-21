@@ -9,7 +9,7 @@ export class ApiError extends Error {
     public status: number,
     message: string,
   ) {
-    super(message);
+    super(sanitizeErrorMessage(message));
   }
 }
 
@@ -17,6 +17,25 @@ export class AuthError extends Error {
   constructor() {
     super("Session expired");
   }
+}
+
+// Strip sensitive backend details from user-facing error messages.
+// Prevents leaking stack traces, file paths, DB errors, etc.
+function sanitizeErrorMessage(message: string): string {
+  const sensitivePatterns = [
+    /at [^\s]+/g,              // stack traces
+    /File "[^"]+"/g,           // Python file paths
+    /line \d+/gi,              // line numbers
+    /Traceback[\s\S]*/gi,      // Python tracebacks
+    /\(pid \d+\)/g,            // process IDs
+    /traceback/gi,
+  ];
+  let sanitized = message;
+  sensitivePatterns.forEach((p) => {
+    sanitized = sanitized.replace(p, "");
+  });
+  // Trim whitespace and collapse multiple spaces
+  return sanitized.replace(/\s+/g, " ").trim() || "Request failed";
 }
 
 async function fetchWithTimeout(
@@ -62,6 +81,14 @@ async function request<T>(
       window.dispatchEvent(new CustomEvent("auth:unauthorized"));
       throw new AuthError();
     }
+    if (res.status === 429) {
+      throw new ApiError(
+        429,
+        typeof detail === "string"
+          ? detail || "Too many requests. Please wait and try again."
+          : "Too many requests. Please wait and try again.",
+      );
+    }
     throw new ApiError(
       res.status,
       typeof detail === "string" ? detail : JSON.stringify(detail),
@@ -105,6 +132,7 @@ export const api = {
       false,
     ),
   me: () => request<User>("/auth/me"),
+  logout: () => request("/auth/logout", { method: "POST" }, true),
   lookup: async (u: string) => {
     const users = await request<User[]>(`/users${buildQuery({ q: u })}`);
     const match = users.find(
@@ -131,10 +159,26 @@ export const api = {
 
   // QR returns a blob (image), not JSON
   getQrBlob: async (id: string): Promise<string> => {
+    const token = localStorage.getItem("token");
     const res = await fetchWithTimeout(`${BASE}/products/${id}/qr`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      headers: { Authorization: `Bearer ${token}` },
     });
-    if (!res.ok) throw new Error("Failed to fetch QR");
+
+    if (!res.ok) {
+      if (res.status === 401) {
+        localStorage.removeItem("token");
+        window.dispatchEvent(new CustomEvent("auth:unauthorized"));
+        throw new AuthError();
+      }
+      let detail = res.statusText;
+      try {
+        detail = (await res.json()).detail ?? detail;
+      } catch {}
+      throw new ApiError(
+        res.status,
+        typeof detail === "string" ? detail : JSON.stringify(detail),
+      );
+    }
     return URL.createObjectURL(await res.blob());
   },
   transfer: (b: {
@@ -149,6 +193,10 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(b),
     }),
+  retryProduct: (id: string) =>
+    request<Product>(`/products/${id}/retry`, { method: "POST" }),
+  retryCustodyEvent: (eventId: string) =>
+    request<CustodyEvent>(`/custody/${eventId}/retry`, { method: "POST" }),
   history: (id: string, page = 1, pageSize = 50) =>
     request<PaginatedResponse<CustodyEvent>>(
       `/custody/${id}/history${buildQuery({ page, page_size: pageSize })}`,

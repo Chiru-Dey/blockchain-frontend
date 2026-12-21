@@ -58,14 +58,72 @@ describe("TransferDialog", () => {
     expect(screen.getByPlaceholderText(/e\.g\. dist_\d+/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/e\.g\. Mumbai Warehouse/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/e\.g\. Shipped via FedEx/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Ship to Recipient/i })).toBeInTheDocument();
+    // Initial state: no recipient selected, button shows "Select a Recipient"
+    expect(screen.getByRole("button", { name: /Select a Recipient/i })).toBeInTheDocument();
   });
 
   it("disables submit button until recipient is found", () => {
     renderDialog();
 
-    const submitBtn = screen.getByRole("button", { name: /Ship to Recipient/i });
+    const submitBtn = screen.getByRole("button", { name: /Select a Recipient/i });
     expect(submitBtn).toBeDisabled();
+  });
+
+  it("shows 'Ship to Recipient' button after recipient is found", async () => {
+    mockLookup.mockResolvedValue({
+      id: "user-1",
+      username: "dist_123",
+      role: "distributor",
+    });
+
+    renderDialog();
+
+    const input = screen.getByPlaceholderText(/e\.g\. dist_\d+/i);
+    fireEvent.change(input, { target: { value: "dist_123" } });
+
+    const searchBtn = screen.getAllByRole("button").find((b) => b.querySelector("svg.lucide-search"))!;
+    fireEvent.click(searchBtn);
+
+    await waitFor(() => {
+      expect(mockLookup).toHaveBeenCalledWith("dist_123");
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Found:")).toBeInTheDocument();
+      expect(screen.getByText("dist_123")).toBeInTheDocument();
+    });
+
+    // After finding a recipient, the "Ship to Recipient" button appears
+    expect(screen.getByRole("button", { name: /Ship to Recipient/i })).toBeInTheDocument();
+  });
+
+  it("shows confirmation dialog when Ship to Recipient is clicked", async () => {
+    mockLookup.mockResolvedValue({
+      id: "user-1",
+      username: "dist_123",
+      role: "distributor",
+    });
+
+    renderDialog();
+
+    const input = screen.getByPlaceholderText(/e\.g\. dist_\d+/i);
+    fireEvent.change(input, { target: { value: "dist_123" } });
+
+    const searchBtn = screen.getAllByRole("button").find((b) => b.querySelector("svg.lucide-search"))!;
+    fireEvent.click(searchBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Ship to Recipient/i })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Ship to Recipient/i }));
+
+    // Confirmation dialog should appear
+    await waitFor(() => {
+      expect(screen.getByText(/Confirm shipment/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole("button", { name: /Confirm Ship/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Cancel/i })).toBeInTheDocument();
   });
 
   it("looks up recipient when search button is clicked", async () => {
@@ -109,7 +167,7 @@ describe("TransferDialog", () => {
     });
   });
 
-  it("submits transfer with correct payload", async () => {
+  it("submits transfer with correct payload after confirmation", async () => {
     mockLookup.mockResolvedValue({
       id: "user-2",
       username: "dist_456",
@@ -135,8 +193,14 @@ describe("TransferDialog", () => {
     const notesInput = screen.getByPlaceholderText(/e\.g\. Shipped via FedEx/i);
     fireEvent.change(notesInput, { target: { value: "Via FedEx" } });
 
-    const form = document.querySelector("form");
-    fireEvent.submit(form!);
+    // Click "Ship to Recipient" to show confirmation
+    fireEvent.click(screen.getByRole("button", { name: /Ship to Recipient/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Confirm Ship/i })).toBeInTheDocument();
+    });
+
+    // Click "Confirm Ship" to actually submit
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Ship/i }));
 
     await waitFor(() => {
       expect(mockTransfer).toHaveBeenCalledWith({
@@ -151,7 +215,7 @@ describe("TransferDialog", () => {
     expect(mockToast.success).toHaveBeenCalledWith("Shipped to dist_456!");
   });
 
-  it("shows error toast when transfer fails", async () => {
+  it("shows error toast when transfer fails after confirmation", async () => {
     mockLookup.mockResolvedValue({
       id: "user-2",
       username: "dist_456",
@@ -171,8 +235,14 @@ describe("TransferDialog", () => {
       expect(screen.getByText("dist_456")).toBeInTheDocument();
     });
 
-    const form = document.querySelector("form");
-    fireEvent.submit(form!);
+    // Click "Ship to Recipient" to show confirmation
+    fireEvent.click(screen.getByRole("button", { name: /Ship to Recipient/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Confirm Ship/i })).toBeInTheDocument();
+    });
+
+    // Click "Confirm Ship" to actually submit
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Ship/i }));
 
     await waitFor(() => {
       expect(mockToast.error).toHaveBeenCalledWith("Insufficient funds");
@@ -199,11 +269,53 @@ describe("TransferDialog", () => {
       expect(screen.getByText("dist_456")).toBeInTheDocument();
     });
 
-    const form = document.querySelector("form");
-    fireEvent.submit(form!);
+    // Click "Ship to Recipient" to show confirmation
+    fireEvent.click(screen.getByRole("button", { name: /Ship to Recipient/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Confirm Ship/i })).toBeInTheDocument();
+    });
+
+    // Click "Confirm Ship" to actually submit
+    fireEvent.click(screen.getByRole("button", { name: /Confirm Ship/i }));
 
     await waitFor(() => {
       expect((input as HTMLInputElement).value).toBe("");
     });
+  });
+
+  it("cancels confirmation when Cancel is clicked", async () => {
+    mockLookup.mockResolvedValue({
+      id: "user-2",
+      username: "dist_456",
+      role: "distributor",
+    });
+    mockTransfer.mockResolvedValue(undefined);
+
+    renderDialog();
+
+    const input = screen.getByPlaceholderText(/e\.g\. dist_\d+/i);
+    fireEvent.change(input, { target: { value: "dist_456" } });
+
+    const searchBtn = screen.getAllByRole("button").find((b) => b.querySelector("svg.lucide-search"))!;
+    fireEvent.click(searchBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Ship to Recipient/i })).toBeInTheDocument();
+    });
+
+    // Click "Ship to Recipient" to show confirmation
+    fireEvent.click(screen.getByRole("button", { name: /Ship to Recipient/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Confirm Ship/i })).toBeInTheDocument();
+    });
+
+    // Click "Cancel" to dismiss confirmation
+    fireEvent.click(screen.getByRole("button", { name: /Cancel/i }));
+
+    // Confirmation should be dismissed, back to "Ship to Recipient"
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Ship to Recipient/i })).toBeInTheDocument();
+    });
+    expect(mockTransfer).not.toHaveBeenCalled();
   });
 });

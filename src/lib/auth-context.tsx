@@ -55,8 +55,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (username: string, password: string) => {
     const data = await api.login(username, password);
-    localStorage.setItem("token", data.access_token);
     const me = await api.me();
+    localStorage.setItem("token", data.access_token);
     setUser(me);
   }, []);
 
@@ -64,7 +64,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await api.register({ username, password, role });
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Best-effort: even if the revocation call fails, clear local session.
+    }
     localStorage.removeItem("token");
     setUser(null);
     router.push("/login");

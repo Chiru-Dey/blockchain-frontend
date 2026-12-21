@@ -1,15 +1,29 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
-import { Loader2, CheckCircle2, Clock, AlertCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Loader2,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  RotateCcw,
+} from "lucide-react";
 import { CustodyEvent } from "@/lib/types";
 
 interface CustodyTimelineProps {
   events: CustodyEvent[];
   isFetching?: boolean;
+  onRetry?: (eventId: string) => void;
+  retrying?: Set<string>;
 }
 
-export function CustodyTimeline({ events, isFetching }: CustodyTimelineProps) {
+export function CustodyTimeline({
+  events,
+  isFetching,
+  onRetry,
+  retrying = new Set<string>(),
+}: CustodyTimelineProps) {
   const hasPending = events.some((e) => e.tx_status === "pending");
 
   if (events.length === 0) {
@@ -45,12 +59,29 @@ export function CustodyTimeline({ events, isFetching }: CustodyTimelineProps) {
                     by {event.actor_role}
                   </span>
                 </div>
-                <Badge
-                  variant={event.tx_status === "confirmed" ? "default" : "secondary"}
-                  className="text-xs"
-                >
-                  {event.tx_status}
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    variant={event.tx_status === "confirmed" ? "default" : "secondary"}
+                    className="text-xs"
+                  >
+                    {event.tx_status}
+                  </Badge>
+                  {event.tx_status === "failed" && onRetry && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onRetry(event.id)}
+                      disabled={retrying.has(event.id)}
+                    >
+                      {retrying.has(event.id) ? (
+                        <RotateCcw className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RotateCcw className="h-3 w-3" />
+                      )}
+                    </Button>
+                  )}
+                </div>
               </div>
               {event.location && (
                 <p className="text-xs text-slate-600 break-words">

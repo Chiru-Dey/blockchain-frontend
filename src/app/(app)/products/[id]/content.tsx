@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useParams } from "next/navigation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -38,6 +38,14 @@ export function ProductDetailContent() {
   >("idle");
   const [qrAttempt, setQrAttempt] = useState(0);
   const [receiving, setReceiving] = useState(false);
+  const [retryingProduct, setRetryingProduct] = useState(false);
+  const [retryingEvents, setRetryingEvents] = useState<Set<string>>(
+    new Set(),
+  );
+
+  // useParams() can return string | string[] | undefined. Normalize to a
+  // single string and fall back to "not found" if missing or malformed.
+  const productId = typeof id === "string" ? id : undefined;
 
   const {
     data: product,
@@ -47,8 +55,9 @@ export function ProductDetailContent() {
     error: productErrorDetail,
     refetch: refetchProduct,
   } = useQuery({
-    queryKey: ["product", id],
-    queryFn: () => api.getProduct(id as string),
+    queryKey: ["product", productId],
+    queryFn: () => api.getProduct(productId!),
+    enabled: !!productId,
     refetchInterval: (query) => {
       const data = query.state.data;
       if (!data) return false;
@@ -69,8 +78,9 @@ export function ProductDetailContent() {
     error: historyErrorDetail,
     refetch: refetchHistory,
   } = useQuery({
-    queryKey: ["history", id, historyPage],
-    queryFn: () => api.history(id as string, historyPage, 50),
+    queryKey: ["history", productId, historyPage],
+    queryFn: () => api.history(productId!, historyPage, 50),
+    enabled: !!productId,
     placeholderData: (previousData) => previousData,
     // Distractionless background polling: only while any custody event is
     // still pending on-chain. Stops automatically once all confirmed — so
@@ -127,6 +137,11 @@ export function ProductDetailContent() {
     };
   }, [product?.id, product?.tx_status, qrAttempt]);
 
+  // Handle missing/malformed product ID before any data-dependent rendering.
+  if (!productId) {
+    return <div className="text-center p-10 text-red-500">Product not found</div>;
+  }
+
   const handleReceive = async () => {
     if (!product || !user || receiving) return;
     setReceiving(true);
@@ -146,12 +161,55 @@ export function ProductDetailContent() {
     }
   };
 
+  const handleRetryProduct = async () => {
+    if (!product || retryingProduct) return;
+    setRetryingProduct(true);
+    try {
+      await api.retryProduct(product.id);
+      toast.success("Product re-anchoring to blockchain...");
+      queryClient.invalidateQueries({ queryKey: ["product", id] });
+    } catch {
+      toast.error("Failed to retry product anchoring");
+    } finally {
+      setRetryingProduct(false);
+    }
+  };
+
+  const handleRetryEvent = async (eventId: string) => {
+    if (retryingEvents.has(eventId)) return;
+    setRetryingEvents((prev) => new Set([...prev, eventId]));
+    try {
+      await api.retryCustodyEvent(eventId);
+      toast.success("Custody event re-anchoring to blockchain...");
+      queryClient.invalidateQueries({ queryKey: ["history", id] });
+      queryClient.invalidateQueries({ queryKey: ["product", id] });
+    } catch {
+      toast.error("Failed to retry custody event");
+    } finally {
+      setRetryingEvents((prev) => {
+        const next = new Set(prev);
+        next.delete(eventId);
+        return next;
+      });
+    }
+  };
+
   if (productLoading || historyLoading) {
     return <LoadingState label="Loading product..." className="min-h-[50vh]" />;
   }
 
   if (productError || historyError) {
     const error = productError ? productErrorDetail : historyErrorDetail;
+    // A 404 on getProduct means the product does not exist — show dedicated UI.
+    const isNotFound =
+      productError &&
+      productErrorDetail instanceof ApiError &&
+      productErrorDetail.status === 404;
+    if (isNotFound) {
+      return (
+        <div className="text-center p-10 text-red-500">Product not found</div>
+      );
+    }
     return (
       <div className="min-h-[50vh] flex items-center justify-center">
         <Card className="w-full max-w-md">
@@ -250,6 +308,24 @@ export function ProductDetailContent() {
           className={`w-fit flex items-center gap-2 px-3 py-1 rounded-full border text-sm font-medium ${currentStatus.color}`}>
           <StatusIcon className="h-4 w-4" />
           {currentStatus.text}
+          {product.tx_status === "failed" && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={handleRetryProduct}
+              disabled={retryingProduct}
+            >
+              {retryingProduct ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Retrying...
+                </>
+              ) : (
+                "Retry"
+              )}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -375,6 +451,8 @@ export function ProductDetailContent() {
           <CustodyTimeline
             events={history}
             isFetching={historyFetching}
+            onRetry={handleRetryEvent}
+            retrying={retryingEvents}
           />
           {(hasMoreHistory || historyPage > 1) && (
             <div className="flex items-center justify-between mt-4 pt-4 border-t">

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Loader2, Search, ArrowRight } from "lucide-react";
+import { Loader2, Search, ArrowRight, AlertTriangle } from "lucide-react";
 
 interface TransferDialogProps {
   productId: string;
@@ -24,6 +24,7 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
   const [lookupStatus, setLookupStatus] = useState<
     "idle" | "loading" | "found" | "invalid" | "not-found" | "error"
   >("idle");
+  const [confirming, setConfirming] = useState(false);
 
   const handleLookup = async () => {
     const normalizedUsername = username.trim();
@@ -54,10 +55,10 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!recipient || loading) return;
+  const handleConfirm = async () => {
+    if (!recipient) return;
     setLoading(true);
+    setConfirming(false);
     try {
       // Action is always SHIPPED from this dialog
       await api.transfer({
@@ -79,6 +80,13 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!recipient || loading) return;
+    // Require explicit confirmation before shipping — prevents accidental transfers
+    setConfirming(true);
   };
 
   return (
@@ -171,9 +179,61 @@ export function TransferDialog({ productId, onTransferComplete }: TransferDialog
         />
       </div>
 
-      <Button type="submit" className="w-full" disabled={!recipient || loading}>
-        {loading ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Shipping...</> : <><ArrowRight className="mr-2 h-4 w-4" /> Ship to Recipient</>}
-      </Button>
+      {confirming && recipient ? (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 space-y-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5 shrink-0" />
+            <div>
+              <p className="font-bold text-amber-900">Confirm shipment</p>
+              <p className="text-sm text-amber-800">
+                Ship this product to <strong>{recipient.username}</strong> ({recipient.role})? This cannot be undone.
+              </p>
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirming(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={handleConfirm}
+              disabled={loading}
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Shipping...
+                </>
+              ) : (
+                <>
+                  <ArrowRight className="mr-2 h-4 w-4" /> Confirm Ship
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <Button type="submit" className="w-full" disabled={!recipient || loading}>
+          {!recipient ? (
+            "Select a Recipient"
+          ) : loading ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Preparing...
+            </>
+          ) : (
+            <>
+              <ArrowRight className="mr-2 h-4 w-4" /> Ship to Recipient
+            </>
+          )}
+        </Button>
+      )}
     </form>
   );
 }
