@@ -4,12 +4,14 @@ export type User = { id: string; username: string; role: string };
 const REQUEST_TIMEOUT_MS = 60_000;
 
 // In development, route API calls through the Next.js rewrite proxy
-// (/api/* -> http://localhost:8085/*) so the browser only connects to the
-// same origin, which is allowed by CSP connect-src 'self'. In production,
-// call the backend directly via NEXT_PUBLIC_API_URL (e.g. the Render origin,
-// which is already in the CSP allowlist).
+// (/api/* -> http://localhost:8085/*) only when NEXT_PUBLIC_API_URL points
+// to localhost, so the browser only connects to the same origin, which is
+// allowed by CSP connect-src 'self'. Otherwise use NEXT_PUBLIC_API_URL
+// directly (e.g. the Render origin, already in the CSP allowlist).
 const isDev = process.env.NODE_ENV === "development";
-const BASE = isDev ? "/api" : (process.env.NEXT_PUBLIC_API_URL ?? "");
+const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "";
+const isLocalhost = /^(https?:\/\/)?(localhost|127\.0\.0\.1)(:\d+)?\/?$/i.test(apiUrl);
+const BASE = isDev && isLocalhost ? "/api" : apiUrl;
 
 // Join a base URL and a path without producing a double slash.
 function joinUrl(base: string, path: string): string {
