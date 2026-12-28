@@ -140,7 +140,7 @@ describe("AuthContext", () => {
     expect(mockPush).toHaveBeenCalledWith("/login");
   });
 
-  it("redirects to login on 401 from api", async () => {
+  it("clears session on 401 from api without redirecting on public pages", async () => {
     const userData = { id: "u1", username: "alice", role: "manufacturer" };
     mockMe.mockResolvedValue(userData);
 
@@ -150,11 +150,14 @@ describe("AuthContext", () => {
       expect(screen.getByTestId("username")).toHaveTextContent("alice");
     });
 
-    // Dispatch unauthorized event
+    // Dispatch unauthorized event — session should clear, but no redirect
+    // on public pages (redirects are owned by AppLayout for protected routes).
     window.dispatchEvent(new CustomEvent("auth:unauthorized"));
 
     await waitFor(() => {
-      expect(mockPush).toHaveBeenCalledWith("/login");
+      expect(screen.getByTestId("login")).toBeInTheDocument();
     });
+    expect(screen.queryByTestId("username")).not.toBeInTheDocument();
+    expect(mockPush).not.toHaveBeenCalled();
   });
 });

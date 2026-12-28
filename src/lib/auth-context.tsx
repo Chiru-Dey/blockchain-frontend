@@ -40,15 +40,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { mounted = false; };
   }, []);
 
-  // Effect 2: Handle 401s from api.ts — redirects to login when session expires
+  // Effect 2: Handle 401s from api.ts — clears session on expiry.
+  // Redirects to /login are owned by AppLayout for protected routes,
+  // so public pages (home, login, register) stay accessible when logged out.
   useEffect(() => {
     const handleUnauthorized = () => {
       setUser(null);
-      router.push("/login");
     };
     window.addEventListener("auth:unauthorized", handleUnauthorized);
     return () => window.removeEventListener("auth:unauthorized", handleUnauthorized);
-  }, [router]);
+  }, []);
 
   const login = useCallback(async (username: string, password: string) => {
     await api.login(username, password);
