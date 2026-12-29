@@ -3,7 +3,7 @@
 Web client for **ChainVerify**, a tamper-evident supply-chain anti-counterfeit system.
 Next.js 16 (App Router) · TypeScript · Tailwind CSS · shadcn/ui · TanStack Query v5
 
-> Backend repo: [`blockchain-api`](https://github.com/Chirantan-Dey/blockchain-api) — FastAPI + MongoDB + Ethereum Sepolia.
+> Backend repo: [`blockchain`](https://github.com/Chiru-Dey/blockchain) — FastAPI + MongoDB + Ethereum Sepolia.
 > This repo is the UI only. All trust logic lives in the API and on-chain.
 
 ---
